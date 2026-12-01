@@ -30,7 +30,7 @@ nav button.on{color:var(--ac)}nav button.on .i{filter:none;opacity:1}
 .btn{background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-weight:600;cursor:pointer;text-align:center;display:inline-block}
 .btn.p{background:var(--ac);color:#0b1020;border-color:var(--ac)}
 .btn.d{color:var(--ko)}
-.btn.sm{padding:5px 10px;font-size:13px;text-transform:none;letter-spacing:0}
+.btn.sm{padding:5px 10px;font-size:13px;white-space:nowrap;text-transform:none;letter-spacing:0}
 .ib{background:var(--card2);border:1px solid var(--line);color:var(--tx);border-radius:9px;min-width:34px;height:34px;font-size:16px;cursor:pointer;flex:none}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
 .chip{white-space:nowrap;background:var(--card);border:1px solid var(--line);color:var(--mu);border-radius:99px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
@@ -136,7 +136,7 @@ async function getPhoto(id){try{return db?await idbGet('photos',id):(S._ph||{})[
 async function delPhoto(id){try{if(db)await idbDel('photos',id);else if(S._ph)delete S._ph[id];}catch(e){}}
 
 /* ================= Navigation ================= */
-const R={tab:'home',proj:null,subF:'actif',maison:'courses',projF:'tous',envies:'listes',list:null,agM:null,agD:null};
+const R={homeSubs:false,tab:'home',proj:null,subF:'actif',maison:'courses',projF:'tous',envies:'listes',list:null,agM:null,agD:null};
 const TABS=[['home','🏠','Accueil'],['agenda','📅','Agenda'],['subs','💳','Abos'],['maison','🛒','Maison'],['projets','🧰','Projets'],['envies','🎁','Envies']];
 const V={};
 let ignorePop=false;
@@ -152,28 +152,32 @@ window.addEventListener('popstate',()=>{
   if(R.proj){R.proj=null;render();return;}
   if(R.tab!=='home'){stopScan();R.tab='home';render();}
 });
+function loadPhotos(root){root.querySelectorAll('img[data-ph]').forEach(async im=>{if(!im.dataset.ph)return;const d=await getPhoto(im.dataset.ph);if(d)im.src=d;});}
 function render(){
   $('#nav').innerHTML=TABS.map(([k,i,l])=>`<button class="${R.tab===k?'on':''}" onclick="go('${k}')"><span class="i">${i}</span>${l}</button>`).join('');
   const [title,html]=V[R.tab]();$('#title').textContent=title;$('#view').innerHTML=html;
-  document.querySelectorAll('img[data-ph]').forEach(async im=>{const d=await getPhoto(im.dataset.ph);if(d)im.src=d;});
+  loadPhotos(document);
   if(R.tab==='settings')storageInfo();
 }
 let mPushed=false;
-function openModal(html){$('#sheet').innerHTML=html;$('#modal').classList.remove('hidden');if(!mPushed){pushNav();mPushed=true;}const f=$('#sheet input:not([type=checkbox]):not([type=file])');if(f&&!f.value&&!matchMedia('(pointer:coarse)').matches)f.focus();}
-function hideModal(){$('#modal').classList.add('hidden');$('#sheet').innerHTML='';}
+function openModal(html){$('#sheet').innerHTML=html;$('#modal').classList.remove('hidden');if(!mPushed){pushNav();mPushed=true;}const f=$('#sheet input:not([type=checkbox]):not([type=file])');if(f&&!f.value&&!matchMedia('(pointer:coarse)').matches)f.focus();loadPhotos($('#sheet'));}
+function hideModal(){if(SCB||$('#mvid'))stopScan();$('#modal').classList.add('hidden');$('#sheet').innerHTML='';}
 function closeModal(){hideModal();if(!mPushed)return;mPushed=false;ignorePop=true;try{history.back()}catch(e){ignorePop=false}setTimeout(()=>{ignorePop=false},400);}
 function confirmBtn(el,fn){if(el.dataset.c){fn();}else{el.dataset.c=1;el.textContent='Confirmer ?';setTimeout(()=>{if(el.isConnected){delete el.dataset.c;el.textContent=el.dataset.l||'Supprimer'}},3000);}}
 
 /* ================= Formulaires ================= */
-let FCB=null,FDEL=null;
+let FCB=null,FDEL=null,FPH={};
+async function formPhoto(k,file){if(!file)return;try{FPH[k]=await compress(file);const im=$('#f_'+k+'_img');im.src=FPH[k];im.style.display='';$('#f_'+k).value='__new';}catch(e){toast('Photo illisible');}}
 function form(title,fields,vals,onSave,onDel,extra=''){
-  vals=vals||{};
+  vals=vals||{};FPH={};
   const h=fields.map(f=>{const v=vals[f.k]??f.d??'';const id='f_'+f.k;
     if(f.t==='select')return `<label class="f">${f.l}<select id="${id}">${f.o.map(o=>{const[ov,ol]=Array.isArray(o)?o:[o,o];return `<option value="${esc(ov)}" ${String(ov)===String(v)?'selected':''}>${esc(ol)}</option>`}).join('')}</select></label>`;
     if(f.t==='textarea')return `<label class="f">${f.l}<textarea id="${id}" placeholder="${esc(f.ph||'')}">${esc(v)}</textarea></label>`;
+    if(f.t==='photo')return `<label class="f">${f.l}</label><div style="display:flex;gap:10px;align-items:center;margin-top:4px"><img id="${id}_img" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:10px;background:var(--bg);${v?'':'display:none'}" ${v?`data-ph="${esc(v)}"`:''}><label class="btn sm">📷 ${v?'Changer la photo':'Prendre une photo'}<input type="file" accept="image/*" hidden onchange="formPhoto('${f.k}',this.files[0])"></label></div><input type="hidden" id="${id}" value="${esc(v)}">`;
     if(f.t==='check')return `<label class="f" style="display:flex;gap:10px;align-items:center;color:var(--tx);margin-top:14px"><input type="checkbox" id="${id}" ${v?'checked':''}>${f.l}</label>`;
     return `<label class="f">${f.l}<input id="${id}" type="${f.t==='number'?'text':(f.t||'text')}" ${f.t==='number'?'inputmode="decimal"':''} value="${esc(v)}" placeholder="${esc(f.ph||'')}"></label>`;}).join('');
-  FCB=()=>{const o={};for(const f of fields){const el=document.getElementById('f_'+f.k);
+  FCB=async()=>{const o={};for(const f of fields){const el=document.getElementById('f_'+f.k);
+      if(f.t==='photo'){if(el.value==='__new'&&FPH[f.k]){const pid=uid();await putPhoto(pid,FPH[f.k]);if(vals[f.k])delPhoto(vals[f.k]);o[f.k]=pid;}else o[f.k]=el.value;continue;}
       o[f.k]=f.t==='check'?el.checked:f.t==='number'?(el.value.trim()===''?'':num(el.value)):el.value.trim();
       if(f.req&&(o[f.k]===''||o[f.k]==null)){toast(f.l+' : obligatoire');el.focus();return;}}
     onSave(o);closeModal();save();render();};
@@ -194,9 +198,9 @@ function agenda(from,to){const out=[];
   S.projects.forEach(p=>{(p.steps||[]).forEach(s=>{if(s.date&&!s.done&&s.date>=from&&s.date<=to)out.push({date:s.date,icon:'🧩',title:s.title,sub:p.name,check:true,act:`openProj('${p.id}')`,tog:`togStep('${p.id}','${s.id}')`});});
     if(p.deadline&&p.status!=='Terminé'&&p.deadline>=from&&p.deadline<=to)out.push({date:p.deadline,icon:p.type==='voyage'?'✈️':'🏁',title:(p.type==='voyage'?'Départ : ':'Échéance : ')+p.name,act:`openProj('${p.id}')`});});
   S.subs.filter(s=>s.status!=='résilié').forEach(s=>{
-    occ(s.nextDate,s.period,from,to).forEach(d=>out.push({date:d,icon:'💳',title:'Renouvellement '+s.name,sub:eur(s.amount),act:`editSub('${s.id}')`}));
-    if(s.trialEnd&&s.trialEnd>=from&&s.trialEnd<=to)out.push({date:s.trialEnd,icon:'⏳',title:"Fin d'essai "+s.name,sub:'Résilier avant si pas convaincu',act:`editSub('${s.id}')`});
-    if(s.engageEnd&&s.engageEnd>=from&&s.engageEnd<=to)out.push({date:s.engageEnd,icon:'🔓',title:"Fin d'engagement "+s.name,sub:'Bon moment pour renégocier',act:`editSub('${s.id}')`});});
+    occ(s.nextDate,s.period,from,to).forEach(d=>out.push({kind:'sub',date:d,icon:'💳',title:'Renouvellement '+s.name,sub:eur(s.amount),act:`editSub('${s.id}')`}));
+    if(s.trialEnd&&s.trialEnd>=from&&s.trialEnd<=to)out.push({kind:'sub',date:s.trialEnd,icon:'⏳',title:"Fin d'essai "+s.name,sub:'Résilier avant si pas convaincu',act:`editSub('${s.id}')`});
+    if(s.engageEnd&&s.engageEnd>=from&&s.engageEnd<=to)out.push({kind:'sub',date:s.engageEnd,icon:'🔓',title:"Fin d'engagement "+s.name,sub:'Bon moment pour renégocier',act:`editSub('${s.id}')`});});
   S.people.forEach(p=>occ(p.birthday,'an',from,to).forEach(d=>out.push({date:d,icon:'🎂',title:'Anniversaire '+p.name,sub:(p.budget?'Budget '+eur(p.budget):'')+ageTxt(p,d),act:`editPerson('${p.id}')`})));
   return out.sort((a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99')));}
 function overdue(){const t=TODAY(),out=[];
@@ -208,17 +212,17 @@ function aRow(a){return `<div class="row" onclick="${a.act}" style="cursor:point
 const dataCount=()=>S.subs.length+S.stock.length+S.projects.length+S.people.length+S.events.length+S.wish.length;
 function alerts(){const out=[],ad=num(S.settings.alertDays)||7;
   S.subs.filter(s=>s.status!=='résilié').forEach(s=>{const a=s.alertDays===''||s.alertDays==null?ad:num(s.alertDays);
-    if(s.trialEnd){const n=diff(s.trialEnd);if(n>=0&&n<=a)out.push({red:1,icon:'⏳',title:`Fin d'essai ${s.name} ${rel(n)}`,sub:`Garder ou résilier ? (${eur(s.amount)}/${s.period})`,act:`editSub('${s.id}')`});}
-    const nx=nextOcc(s.nextDate,s.period);if(nx){const n=diff(nx);if(n<=a)out.push({icon:'💳',title:`${s.name} renouvelé ${rel(n)}`,sub:eur(s.amount)+(s.status==='à évaluer'?' · encore à évaluer':''),act:`editSub('${s.id}')`});}
-    if(s.engageEnd){const n=diff(s.engageEnd);if(n>=0&&n<=30)out.push({icon:'🔓',title:`Fin d'engagement ${s.name} ${rel(n)}`,sub:'Bon moment pour renégocier ou changer',act:`editSub('${s.id}')`});}});
+    if(s.trialEnd){const n=diff(s.trialEnd);if(n>=0&&n<=a)out.push({isSub:1,red:1,icon:'⏳',title:`Fin d'essai ${s.name} ${rel(n)}`,sub:`Garder ou résilier ? (${eur(s.amount)}/${s.period})`,act:`editSub('${s.id}')`});}
+    const nx=nextOcc(s.nextDate,s.period);if(nx){const n=diff(nx);if(n<=a)out.push({isSub:1,icon:'💳',title:`${s.name} renouvelé ${rel(n)}`,sub:eur(s.amount)+(s.status==='à évaluer'?' · encore à évaluer':''),act:`editSub('${s.id}')`});}
+    if(s.engageEnd){const n=diff(s.engageEnd);if(n>=0&&n<=30)out.push({isSub:1,icon:'🔓',title:`Fin d'engagement ${s.name} ${rel(n)}`,sub:'Bon moment pour renégocier ou changer',act:`editSub('${s.id}')`});}});
   S.people.forEach(p=>{const nx=nextOcc(p.birthday,'an');if(nx){const n=diff(nx);if(n<=14)out.push({icon:'🎂',title:`Anniversaire ${p.name} ${rel(n)}`,sub:p.budget?'Budget '+eur(p.budget):'',act:`goEnv('anniv')`});}});
   const low=S.stock.filter(isLow).length;if(low)out.push({icon:'🛒',title:`${low} produit${low>1?'s':''} à racheter`,sub:'Voir la liste de courses',act:`goMaison('courses')`});
-  const lr=S.settings.lastReview;if(S.subs.length>=3&&(!lr||diff(lr)<-90))out.push({icon:'🔍',title:'Revue des abonnements à faire',sub:lr?'Dernière revue '+rel(diff(lr)):'Cherche des économies (tous les 3 mois)',act:`go('subs')`});
+  const lr=S.settings.lastReview;if(S.subs.length>=3&&(!lr||diff(lr)<-90))out.push({isSub:1,icon:'🔍',title:'Revue des abonnements à faire',sub:lr?'Dernière revue '+rel(diff(lr)):'Cherche des économies (tous les 3 mois)',act:`go('subs')`});
   const lb=S.settings.lastBackup;if(dataCount()>5&&(!lb||diff(lb)<-30))out.push({icon:'💾',title:'Pense à sauvegarder tes données',sub:lb?'Dernière sauvegarde '+rel(diff(lb)):'Aucune sauvegarde pour l\'instant',act:`openSettings()`});
   return out;}
 
 /* ================= Accueil ================= */
-V.home=()=>{const t=TODAY(),it=agenda(t,addDays(t,7)),late=overdue(),al=alerts();
+V.home=()=>{const t=TODAY(),it=agenda(t,addDays(t,7)).filter(x=>x.kind!=='sub'),late=overdue(),all=alerts(),al=all.filter(a=>!a.isSub),sal=all.filter(a=>a.isSub),sred=sal.some(a=>a.red);
   const td=it.filter(x=>x.date===t),wk=it.filter(x=>x.date>t),h=new Date().getHours();
   return ['Ma Life',`
   <div class="s" style="margin:2px 2px 0">${h<5||h>=18?'Bonsoir':'Bonjour'} ${esc(S.settings.name||'')} · <span style="text-transform:capitalize">${fd(t,{weekday:'long',day:'numeric',month:'long'})}</span></div>
@@ -227,7 +231,7 @@ V.home=()=>{const t=TODAY(),it=agenda(t,addDays(t,7)),late=overdue(),al=alerts()
     <div class="kpi" onclick="goMaison('courses')"><div class="v">${shopList().filter(x=>!x.checked).length}</div><div class="l">à acheter</div></div>
     <div class="kpi" onclick="go('projets')"><div class="v">${S.projects.filter(p=>p.status!=='Terminé').length}</div><div class="l">projets actifs</div></div>
   </div>
-  ${al.length?`<div class="card"><h3>⚠️ À surveiller</h3><div class="list">${al.map(aRow).join('')}</div></div>`:''}
+  ${al.length||sal.length?`<div class="card"><h3>⚠️ À surveiller</h3><div class="list">${al.map(aRow).join('')}${sal.length?`<div class="row" onclick="R.homeSubs=!R.homeSubs;render()" style="cursor:pointer"><span class="ico">💳</span><div class="grow"><div class="t">Abonnements à voir <span class="badge ${sred?'b-ko':'b-ac'}">${sal.length}</span></div><div class="s">${sred?'Dont une fin d\'essai proche · ':''}renouvellements, engagements, revue</div></div><span class="s">${R.homeSubs?'▲':'▼'}</span></div>${R.homeSubs?`<div style="padding-left:14px;border-left:2px solid var(--line);margin-left:11px">${sal.map(aRow).join('')}</div>`:''}`:''}</div></div>`:''}
   ${late.length?`<div class="card"><h3 style="color:var(--ko)">En retard</h3><div class="list">${late.map(x=>agRow(x)).join('')}</div></div>`:''}
   <div class="card"><h3>Aujourd'hui<span class="sp"></span><button class="btn sm" onclick="editEvent(null,TODAY(),'tache')">+ Tâche</button></h3><div class="list">${td.length?td.map(x=>agRow(x)).join(''):'<div class="empty">Rien de prévu aujourd\'hui 🎉</div>'}</div></div>
   <div class="card"><h3>7 prochains jours<span class="sp"></span><button class="btn sm" onclick="go('agenda')">Agenda</button></h3><div class="list">${wk.length?wk.map(x=>agRow(x,true)).join(''):'<div class="empty">Semaine tranquille</div>'}</div></div>
@@ -338,21 +342,32 @@ function scanV(){const bd='BarcodeDetector' in window;return `<div class="card">
   <div class="s" style="margin-top:10px">${bd?'Vise le code-barres : la détection est automatique.':'Ce navigateur ne détecte pas les codes-barres automatiquement (OK sur Chrome Android). Saisis le code :'}</div>
   <div class="inl"><input id="code" inputmode="numeric" placeholder="Code-barres (EAN)" onkeydown="if(event.key==='Enter')handleCode(this.value.trim())"><button class="btn" onclick="handleCode($('#code').value.trim())">OK</button></div></div>
   <div class="card"><h3>Comment ça marche</h3><div class="s">• Produit déjà suivi : tu choisis « j'en ai pris » ou « j'en ai acheté ».<br>• Nouveau produit : nom, marque et valeurs nutritionnelles viennent d'Open Food Facts (base gratuite, il faut du réseau). Hors ligne, seul le code est rempli.</div></div>`;}
-async function startScan(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Caméra indisponible ici');return;}
-  try{SCAN.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});}catch(e){toast('Accès à la caméra refusé');return;}
-  SCAN.on=true;render();const v=$('#vid');v.srcObject=SCAN.stream;try{await v.play()}catch(e){}
-  if(!('BarcodeDetector' in window))return;
-  let det;try{det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128']});}catch(e){det=new BarcodeDetector();}
-  SCAN.timer=setInterval(async()=>{if(!SCAN.on||v.readyState<2)return;try{const r=await det.detect(v);if(r.length){const c=r[0].rawValue;stopScan();render();try{navigator.vibrate(80)}catch(e){}handleCode(c);}}catch(e){}},300);}
-function stopScan(){SCAN.on=false;clearInterval(SCAN.timer);if(SCAN.stream)SCAN.stream.getTracks().forEach(t=>t.stop());SCAN.stream=null;}
+async function startCam(v,onCode){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Caméra indisponible ici');return false;}
+  try{SCAN.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});}catch(e){toast('Accès à la caméra refusé');return false;}
+  if(!v||!v.isConnected){stopScan();return false;}
+  SCAN.on=true;v.srcObject=SCAN.stream;try{await v.play()}catch(e){}
+  if(!('BarcodeDetector' in window))return true;
+  let det;try{det=new BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','qr_code']});}catch(e){det=new BarcodeDetector();}
+  SCAN.timer=setInterval(async()=>{if(!SCAN.on||v.readyState<2)return;try{const r=await det.detect(v);if(r.length){const c=r[0].rawValue;stopScan();try{navigator.vibrate(80)}catch(e){}onCode(c);}}catch(e){}},300);return true;}
+async function startScan(){SCAN.on=true;render();const ok=await startCam($('#vid'),c=>{render();handleCode(c);});if(!ok){SCAN.on=false;render();}}
+let SCB=null;
+function scanModal(title,cb){openModal(`<h2>${esc(title)}</h2><video id="mvid" playsinline muted></video>
+  <div class="s" style="margin-top:8px">${'BarcodeDetector' in window?'Vise le code-barres ou le QR code : la détection est automatique.':'Détection automatique indisponible sur ce navigateur : saisis le code si tu l\'as.'}</div>
+  <div class="inl"><input id="mcode" inputmode="numeric" placeholder="Code (optionnel)" onkeydown="if(event.key==='Enter')scanDone(this.value.trim())"><button class="btn" onclick="scanDone($('#mcode').value.trim())">OK</button></div>
+  <div class="actions"><button class="btn" onclick="closeModal()">Annuler</button><button class="btn" onclick="scanDone('')">Continuer sans code</button></div>`);
+  SCB=cb;startCam($('#mvid'),c=>scanDone(c));}
+function scanDone(c){const cb=SCB;stopScan();cb&&cb(c);}
+async function lookupProduct(c){for(const host of ['world.openfoodfacts.org','world.openproductsfacts.org']){
+    try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),7000);
+      const j=await(await fetch(`https://${host}/api/v2/product/${encodeURIComponent(c)}.json?fields=product_name,product_name_fr,brands,nutriments,quantity`,{signal:ctl.signal})).json();
+      if(j.status===1&&j.product){const pr=j.product,n=pr.nutriments||{};return{found:true,name:(pr.product_name_fr||pr.product_name||'').trim(),brand:(pr.brands||'').split(',')[0].trim(),unit:pr.quantity||'',kcal:rnd(n['energy-kcal_100g']),prot:rnd(n.proteins_100g),carb:rnd(n.carbohydrates_100g),fat:rnd(n.fat_100g)};}}
+    catch(e){if(!navigator.onLine)return{offline:true};}}
+  return{found:false};}
+function stopScan(){SCAN.on=false;SCB=null;clearInterval(SCAN.timer);if(SCAN.stream)SCAN.stream.getTracks().forEach(t=>t.stop());SCAN.stream=null;}
 async function handleCode(c){if(!c)return;const ex=S.stock.find(i=>i.barcode===c);
   if(ex){openModal(`<h2>${esc(ex.name)}</h2><div class="s">Chez toi : ${esc(num(ex.qty))} ${esc(ex.unit||'')}</div><div class="actions col"><button class="btn p" onclick="closeModal();qty('${ex.id}',-1)">− J'en ai pris un</button><button class="btn" onclick="closeModal();qty('${ex.id}',1)">+ J'en ai acheté un</button><button class="btn" onclick="hideModal();editStock('${ex.id}')">Modifier la fiche</button><button class="btn" onclick="closeModal()">Annuler</button></div>`);return;}
-  toast('Recherche du produit…');const p={barcode:c,qty:1,min:0,target:2,cat:'Épicerie'};
-  try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),8000);
-    const r=await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(c)}.json?fields=product_name,product_name_fr,brands,nutriments,quantity`,{signal:ctl.signal});const j=await r.json();
-    if(j.status===1&&j.product){const pr=j.product,n=pr.nutriments||{};p.name=(pr.product_name_fr||pr.product_name||'').trim();p.brand=(pr.brands||'').split(',')[0].trim();p.unit=pr.quantity||'';p.kcal=rnd(n['energy-kcal_100g']);p.prot=rnd(n.proteins_100g);p.carb=rnd(n.carbohydrates_100g);p.fat=rnd(n.fat_100g);toast('Produit trouvé ✓');}
-    else toast('Produit inconnu : complète la fiche');}
-  catch(e){toast('Pas de réseau : complète la fiche');}
+  toast('Recherche du produit…');const r=await lookupProduct(c),p={barcode:c,qty:1,min:0,target:2,cat:'Épicerie'};
+  if(r.found){const{found,...d}=r;Object.assign(p,d);toast('Produit trouvé ✓');}else toast(r.offline?'Pas de réseau : complète la fiche':'Produit inconnu : complète la fiche');
   editStock(null,p);}
 
 /* ================= Projets & voyages ================= */
@@ -360,6 +375,13 @@ const PTYPES={travaux:'🔨 Travaux',voyage:'✈️ Voyage',autre:'📌 Autre'};
 const PSTATUS=['Idée','En préparation','En cours','En pause','Terminé'];
 const TPL={travaux:['Définir le besoin et prendre les mesures','Chercher les solutions / produits','Devis ou liste de matériel','Acheter le matériel','Réalisation','Finitions et rangement'],
   voyage:['Choisir la destination et la période','Définir le budget','Optimiser l\'itinéraire','Réserver le transport','Réserver les logements','Papiers, assurance, valise'],autre:[]};
+function verdict(p,st){const miss=(p.products||[]).filter(noPrice).length,b=num(p.budget),n=(p.products||[]).length;let c,t,d;
+  if(!n){c='b-ac';t='Ajoute les produits ou postes de dépense';d='Scanne-les ou saisis-les, même sans prix : tu compléteras sur place.';}
+  else if(b&&st.planned>b){c='b-ko';t='❌ Pas viable en l\'état : dépassement de '+eur(st.planned-b);d=miss?`Et ${miss} élément${miss>1?'s':''} sans prix : l'écart sera plus grand.`:'Réduis la liste, cherche moins cher ou revois le budget.';}
+  else if(miss){c='b-wa';t=`⚠️ Estimation incomplète : ${miss} élément${miss>1?'s':''} sans prix`;d=b?`Il reste ${eur(b-st.planned)} de budget pour ${miss>1?'eux':'lui'}.`:'Ajoute aussi un budget visé pour savoir si c\'est viable.';}
+  else if(b){c='b-ok';t='✅ Viable : marge de '+eur(b-st.planned);d=`Tout est chiffré (${n} élément${n>1?'s':''}).`;}
+  else{c='b-ac';t='Total chiffré : '+eur(st.planned);d='Ajoute un budget visé (bouton Modifier) pour savoir si c\'est viable.';}
+  return `<div style="margin-top:10px;padding:10px;border-radius:10px;background:var(--card2)"><span class="badge ${c}" style="font-size:13px;white-space:normal">${t}</span><div class="s" style="margin-top:6px">${d}</div></div>`;}
 function projStats(p){const s=p.steps||[],pr=p.products||[],t=x=>num(x.price)*(x.qty===''||x.qty==null?1:num(x.qty));return{total:s.length,done:s.filter(x=>x.done).length,planned:pr.reduce((a,x)=>a+t(x),0),spent:pr.filter(x=>x.bought).reduce((a,x)=>a+t(x),0)};}
 const PROJ_F=[{k:'type',l:'Type',t:'select',o:Object.entries(PTYPES)},{k:'name',l:'Nom du projet',req:1,ph:'Salle de bain, Road trip Écosse…'},{k:'status',l:'Statut',t:'select',o:PSTATUS},{k:'budget',l:'Budget visé (€)',t:'number'},{k:'deadline',l:'Échéance ou date de départ',t:'date'},{k:'notes',l:'Description, envies, contraintes',t:'textarea'}];
 function newProj(){openModal(`<h2>Nouveau projet</h2><div class="actions col">${Object.entries(PTYPES).map(([k,l])=>`<button class="btn" onclick="hideModal();editProj(null,'${k}')">${l}</button>`).join('')}<button class="btn" onclick="closeModal()">Annuler</button></div>`);}
@@ -370,7 +392,7 @@ V.projets=()=>{if(R.proj)return projDetail();
   const ord=p=>(p.status==='Terminé'?'2':p.status==='En pause'?'1':'0')+(p.deadline||'9999');
   const l=S.projects.filter(p=>R.projF==='tous'||p.type===R.projF).sort((a,b)=>ord(a).localeCompare(ord(b)));
   return ['Projets',`<div class="chips">${[['tous','Tous'],...Object.entries(PTYPES)].map(([k,lb])=>`<button class="chip ${R.projF===k?'on':''}" onclick="R.projF='${k}';render()">${lb}</button>`).join('')}</div>
-  ${l.length?l.map(p=>{const st=projStats(p);return `<div class="card" onclick="openProj('${p.id}')" style="cursor:pointer;${p.status==='Terminé'?'opacity:.55':''}"><div style="display:flex;gap:8px;align-items:center"><div class="grow"><div class="t">${PTYPES[p.type].split(' ')[0]} ${esc(p.name)}</div><div class="s">${esc(p.status)}${p.deadline?' · '+(p.type==='voyage'?'départ ':'échéance ')+rel(diff(p.deadline)):''}${p.budget?' · '+eur(st.planned)+' / '+eur(p.budget):''}</div></div><span class="s">›</span></div>${st.total?`<div class="bar"><i style="width:${st.done/st.total*100}%;background:var(--ok)"></i></div><div class="s" style="margin-top:4px">${st.done}/${st.total} étapes</div>`:''}</div>`}).join(''):'<div class="card empty">Aucun projet. Crée un projet travaux ou un voyage avec le bouton +</div>'}
+  ${l.length?l.map(p=>{const st=projStats(p);return `<div class="card" onclick="openProj('${p.id}')" style="cursor:pointer;${p.status==='Terminé'?'opacity:.55':''}"><div style="display:flex;gap:8px;align-items:center"><div class="grow"><div class="t">${PTYPES[p.type].split(' ')[0]} ${esc(p.name)}</div><div class="s">${esc(p.status)}${p.deadline?' · '+(p.type==='voyage'?'départ ':'échéance ')+rel(diff(p.deadline)):''}${p.budget?' · '+eur(st.planned)+' / '+eur(p.budget):''}${(p.products||[]).filter(noPrice).length?' · '+(p.products||[]).filter(noPrice).length+' prix à trouver':''}</div></div><span class="s">›</span></div>${st.total?`<div class="bar"><i style="width:${st.done/st.total*100}%;background:var(--ok)"></i></div><div class="s" style="margin-top:4px">${st.done}/${st.total} étapes</div>`:''}</div>`}).join(''):'<div class="card empty">Aucun projet. Crée un projet travaux ou un voyage avec le bouton +</div>'}
   <button class="fab" onclick="newProj()">+</button>`];};
 function projDetail(){const p=getP(R.proj);if(!p){R.proj=null;return V.projets();}
   const st=projStats(p),isV=p.type==='voyage',over=p.budget&&st.planned>num(p.budget);
@@ -378,11 +400,11 @@ function projDetail(){const p=getP(R.proj);if(!p){R.proj=null;return V.projets()
   <div class="card"><h3>${PTYPES[p.type]}<span class="sp"></span><button class="btn sm" onclick="editProj('${p.id}')">Modifier</button></h3>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><span class="badge b-ac">${esc(p.status)}</span>${p.deadline?`<span class="badge">${isV?'Départ':'Échéance'} ${fdl(p.deadline)} · ${rel(diff(p.deadline))}</span>`:''}</div>
     ${p.notes?`<div class="pre" style="margin-top:10px">${esc(p.notes)}</div>`:''}
-    <div style="margin-top:12px"><div style="display:flex"><span class="grow s">Budget prévu</span><b style="${over?'color:var(--ko)':''}">${eur(st.planned)}${p.budget?' / '+eur(p.budget):''}</b></div>${p.budget?`<div class="bar"><i style="width:${Math.min(st.planned/num(p.budget)*100,100)}%;background:${over?'var(--ko)':'var(--ok)'}"></i></div>`:''}<div class="s" style="margin-top:4px">${eur(st.spent)} déjà ${isV?'payés':'dépensés'}${p.budget&&!over?' · reste '+eur(num(p.budget)-st.planned)+' de marge':''}</div></div></div>
+    <div style="margin-top:12px"><div style="display:flex"><span class="grow s">Budget prévu</span><b style="${over?'color:var(--ko)':''}">${eur(st.planned)}${p.budget?' / '+eur(p.budget):''}</b></div>${p.budget?`<div class="bar"><i style="width:${Math.min(st.planned/num(p.budget)*100,100)}%;background:${over?'var(--ko)':'var(--ok)'}"></i></div>`:''}<div class="s" style="margin-top:4px">${eur(st.spent)} déjà ${isV?'payés':'dépensés'}</div>${verdict(p,st)}</div></div>
   ${isV?itinV(p):''}
   <div class="card"><h3>${isV?'Préparatifs':'Étapes'}<span class="badge">${st.done}/${st.total}</span></h3><div class="list">${(p.steps||[]).map(s=>`<div class="row ${s.done?'done':''}"><input type="checkbox" ${s.done?'checked':''} onclick="togStep('${p.id}','${s.id}')"><div class="grow" onclick="editStep('${p.id}','${s.id}')"><div class="t">${esc(s.title)}</div>${s.date||s.notes?`<div class="s ell">${s.date?fd(s.date)+' · '+rel(diff(s.date)):''}${s.notes?(s.date?' · ':'')+esc(s.notes):''}</div>`:''}</div></div>`).join('')}</div>
     <div class="inl"><input id="ns" placeholder="Nouvelle étape…" onkeydown="if(event.key==='Enter')addStep('${p.id}')"><input id="nsd" type="date" style="width:140px;flex:none"><button class="btn p" onclick="addStep('${p.id}')">+</button></div></div>
-  <div class="card"><h3>${isV?'Postes de budget':'Produits & matériel'}<span class="sp"></span><button class="btn sm" onclick="editProd('${p.id}')">+ Ajouter</button></h3><div class="list">${(p.products||[]).length?p.products.map(x=>`<div class="row ${x.bought?'done':''}"><input type="checkbox" ${x.bought?'checked':''} onclick="togProd('${p.id}','${x.id}')"><div class="grow" onclick="editProd('${p.id}','${x.id}')"><div class="t ell">${esc(x.name)}</div><div class="s ell">${x.qty!==''&&x.qty!=null&&num(x.qty)!==1?esc(x.qty)+' × '+eur(x.price)+' = ':''}${eur(num(x.price)*(x.qty===''||x.qty==null?1:num(x.qty)))}${x.shop?' · '+esc(x.shop):''}</div></div>${x.link?`<button class="ib" onclick="openUrl('${esc(safeUrl(x.link))}')">↗</button>`:''}</div>`).join(''):`<div class="empty">${isV?'Transport, logement, activités…':'Ajoute le matériel avec prix et lien'}</div>`}</div></div>
+  <div class="card"><h3>${isV?'Postes de budget':'Produits & matériel'}<span class="sp"></span><button class="btn sm" onclick="scanProd('${p.id}')">📷 Scanner</button><button class="btn sm" onclick="editProd('${p.id}')">+ Ajouter</button></h3><div class="list">${(p.products||[]).length?p.products.map(x=>`<div class="row ${x.bought?'done':''}"><input type="checkbox" ${x.bought?'checked':''} onclick="togProd('${p.id}','${x.id}')">${x.photo?`<img data-ph="${x.photo}" alt="" onclick="editProd('${p.id}','${x.id}')" style="width:42px;height:42px;object-fit:cover;border-radius:8px;flex:none;background:var(--card2)">`:''}<div class="grow" onclick="editProd('${p.id}','${x.id}')"><div class="t ell">${esc(x.name)}</div><div class="s ell">${noPrice(x)?`<span class="badge b-wa">prix à trouver</span>${x.qty!==''&&x.qty!=null&&num(x.qty)!==1?' · qté '+esc(x.qty):''}`:`${x.qty!==''&&x.qty!=null&&num(x.qty)!==1?esc(x.qty)+' × '+eur(x.price)+' = ':''}${eur(num(x.price)*(x.qty===''||x.qty==null?1:num(x.qty)))}`}${x.shop?' · '+esc(x.shop):''}</div></div>${noPrice(x)?`<button class="ib" title="Ajouter le prix" onclick="priceProd('${p.id}','${x.id}')">€</button>`:''}${x.link?`<button class="ib" onclick="openUrl('${esc(safeUrl(x.link))}')">↗</button>`:''}</div>`).join(''):`<div class="empty">${isV?'Transport, logement, activités…':'Ajoute le matériel avec prix et lien'}</div>`}</div></div>
   <div class="card"><h3>Photos<span class="sp"></span><label class="btn sm">+ Photo<input type="file" accept="image/*" multiple hidden onchange="addPhotos('${p.id}',this.files)"></label></h3>${(p.photos||[]).length?`<div class="photos">${p.photos.map(ph=>`<img data-ph="${ph}" alt="" onclick="viewPhoto('${p.id}','${ph}')">`).join('')}</div>`:'<div class="empty">Avant / après, inspirations, captures…</div>'}</div>
   <div class="card"><h3>Recherches & liens</h3><textarea id="rq" placeholder="${isV?'Ex. : que voir en 5 jours en Écosse en avril ?':'Ex. : comment traiter un mur humide, quel enduit choisir ?'}"></textarea>
     <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" style="flex:1" onclick="research('${p.id}','g')">🔎 Google</button><button class="btn p" style="flex:1" onclick="research('${p.id}','c')">✨ Demander à Claude</button></div>
@@ -395,7 +417,12 @@ function itinV(p){const it=p.itin||[];return `<div class="card"><h3>Itinéraire<
 function addStep(pid){const t=$('#ns').value.trim();if(!t)return;const p=getP(pid);p.steps=p.steps||[];p.steps.push({id:uid(),title:t,date:$('#nsd').value,done:false});save();render();}
 function togStep(pid,id){const s=(getP(pid).steps||[]).find(x=>x.id===id);if(s){s.done=!s.done;save();render();}}
 function editStep(pid,id){editPart(pid,'steps',id,'étape',[{k:'title',l:'Étape',req:1},{k:'date',l:'Date prévue',t:'date'},{k:'notes',l:'Notes',t:'textarea'},{k:'done',l:'Fait',t:'check'}]);}
-function editProd(pid,id){const v=getP(pid).type==='voyage';editPart(pid,'products',id,v?'poste de budget':'produit',[{k:'name',l:v?'Poste (vol, hôtel, location…)':'Produit / matériel',req:1},{k:'qty',l:'Quantité',t:'number',d:1},{k:'price',l:'Prix unitaire (€)',t:'number'},{k:'shop',l:v?'Prestataire':'Magasin'},{k:'link',l:'Lien',ph:'https://…'},{k:'bought',l:v?'Payé':'Acheté',t:'check'},{k:'notes',l:'Notes',t:'textarea'}],{qty:1});}
+function editProd(pid,id,def){const v=getP(pid).type==='voyage';editPart(pid,'products',id,v?'poste de budget':'produit',[{k:'name',l:v?'Poste (vol, hôtel, location…)':'Produit / matériel',req:1},{k:'qty',l:'Quantité',t:'number',d:1},{k:'price',l:'Prix unitaire (€) — laisse vide si tu ne l\'as pas encore',t:'number'},{k:'shop',l:v?'Prestataire':'Magasin'},{k:'photo',l:'Photo (étiquette, produit, rayon…)',t:'photo'},{k:'barcode',l:'Code-barres / référence'},{k:'link',l:'Lien',ph:'https://…'},{k:'bought',l:v?'Payé':'Acheté',t:'check'},{k:'notes',l:'Notes',t:'textarea'}],Object.assign({qty:1},def||{}));}
+const noPrice=x=>x.price===''||x.price==null;
+function priceProd(pid,id){const x=getP(pid).products.find(y=>y.id===id);form('Prix · '+x.name,[{k:'price',l:'Prix unitaire (€)',t:'number',req:1},{k:'qty',l:'Quantité',t:'number',d:1},{k:'shop',l:'Magasin'}],x,o=>Object.assign(x,o));}
+function scanProd(pid){scanModal('Scanner un produit',async code=>{const d={qty:1};
+  if(code){if(/^https?:\/\//i.test(code))d.link=code;else{d.barcode=code;toast('Recherche du produit…');const r=await lookupProduct(code);if(r.found){d.name=[r.brand,r.name].filter(Boolean).join(' ');if(r.unit)d.notes=r.unit;toast('Produit trouvé ✓');}else toast(r.offline?'Pas de réseau : complète la fiche':'Produit inconnu : nomme-le et ajoute le prix');}}
+  hideModal();editProd(pid,null,d);});}
 function togProd(pid,id){const x=(getP(pid).products||[]).find(y=>y.id===id);if(x){x.bought=!x.bought;save();render();}}
 function editStop(pid,id){editPart(pid,'itin',id,'étape du voyage',[{k:'place',l:'Lieu',req:1,ph:'Édimbourg'},{k:'nights',l:'Nombre de nuits',t:'number'},{k:'notes',l:'À voir / à faire',t:'textarea'}]);}
 function moveStop(pid,id,k){const a=getP(pid).itin,i=a.findIndex(x=>x.id===id),j=i+k;if(j<0||j>=a.length)return;[a[i],a[j]]=[a[j],a[i]];save();render();}
@@ -448,7 +475,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.0 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.1 · fonctionne hors ligne</div>`];
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function exportData(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}
   const st=clone(S);delete st._ph;download(new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'}),`malife-sauvegarde-${TODAY()}.json`);
