@@ -25,6 +25,7 @@ nav button.add .i{background:var(--ac);color:#0b1020;filter:none;opacity:1;width
 .tile .l{font-size:12px;color:var(--tx);font-weight:600}.tile .sub{font-size:11px;color:var(--mu);margin-top:auto;padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .dot{position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--ko)}
 .thumb{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:22px}
+.catgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .sec{font-size:13px;color:var(--mu);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:18px 2px 0}
 nav button.on{color:var(--ac)}nav button.on .i{filter:none;opacity:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:10px 0}
@@ -144,13 +145,13 @@ async function getPhoto(id){try{return db?await idbGet('photos',id):(S._ph||{})[
 async function delPhoto(id){try{if(db)await idbDel('photos',id);else if(S._ph)delete S._ph[id];}catch(e){}}
 
 /* ================= Navigation ================= */
-const R={cat:null,appEdit:false,homeSubs:false,tab:'home',proj:null,sale:null,saleF:'cours',q:'',subF:'actif',projF:'tous',list:null,agM:null,agD:null};
+const R={subG:null,cat:null,appEdit:false,homeSubs:false,tab:'home',proj:null,sale:null,saleF:'cours',q:'',subF:'actif',projF:'tous',list:null,agM:null,agD:null};
 const NAV=[['home','🏠','Accueil',"go('home')"],['search','🔍','Chercher',"go('search')"],['add','＋','Ajouter','quickAdd()'],['scan','📷','Scanner',"go('scan')"],['settings','⚙️','Réglages',"go('settings')"]];
 const V={};
 let ignorePop=false;
 function pushNav(){try{history.pushState({n:1},'')}catch(e){}}
 function go(t){stopScan();if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();R.tab=t;R.proj=null;R.sale=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
-function goBack(){if(R.proj){R.proj=null;render();}else if(R.sale){R.sale=null;render();}else if(R.cat){R.cat=null;R.appEdit=false;render();}else go('home');window.scrollTo(0,0);}
+function goBack(){if(R.proj){R.proj=null;render();}else if(R.sale){R.sale=null;render();}else if(R.cat){R.cat=null;R.appEdit=false;render();}else if(R.tab==='subs'){R.tab='budget';R.subG=null;render();}else go('home');window.scrollTo(0,0);}
 function goProj(f){R.projF=f;go('projets');}
 function openSale(id){stopScan();R.tab='ventes';R.sale=id;pushNav();render();window.scrollTo(0,0);}
 function openSettings(){go('settings');}
@@ -160,6 +161,7 @@ window.addEventListener('popstate',()=>{
   if(mPushed||!$('#modal').classList.contains('hidden')){hideModal();mPushed=false;return;}
   if(R.proj){R.proj=null;render();return;}
   if(R.sale){R.sale=null;render();return;}
+  if(R.tab==='subs'){R.tab='budget';R.subG=null;render();return;}
   if(R.cat){R.cat=null;R.appEdit=false;render();return;}
   if(R.tab!=='home'){stopScan();R.tab='home';render();}
 });
@@ -230,7 +232,7 @@ function alerts(){const out=[],ad=num(S.settings.alertDays)||7;
     if(s.engageEnd){const n=diff(s.engageEnd);if(n>=0&&n<=30)out.push({isSub:1,icon:'🔓',title:`Fin d'engagement ${s.name} ${rel(n)}`,sub:'Bon moment pour renégocier ou changer',act:`editSub('${s.id}')`});}});
   S.people.forEach(p=>{const nx=nextOcc(p.birthday,'an');if(nx){const n=diff(nx);if(n<=14)out.push({icon:'🎂',title:`Anniversaire ${p.name} ${rel(n)}`,sub:'',act:`go('anniv')`});}});
   const low=S.stock.filter(isLow).length;if(low)out.push({icon:'🛒',title:`${low} produit${low>1?'s':''} à racheter`,sub:'Voir la liste de courses',act:`go('courses')`});
-  const lr=S.settings.lastReview;if(S.subs.length>=3&&(!lr||diff(lr)<-90))out.push({isSub:1,icon:'🔍',title:'Revue des abonnements à faire',sub:lr?'Dernière revue '+rel(diff(lr)):'Cherche des économies (tous les 3 mois)',act:`go('subs')`});
+  const lr=S.settings.lastReview;if(S.subs.length>=3&&(!lr||diff(lr)<-90))out.push({isSub:1,icon:'🔍',title:'Revue des abonnements à faire',sub:lr?'Dernière revue '+rel(diff(lr)):'Cherche des économies (tous les 3 mois)',act:`openGroup('abos')`});
   const lb=S.settings.lastBackup,bd=num(S.settings.backupDays)||7;if(dataCount()>3&&(!lb||diff(lb)<-bd))out.push({red:1,icon:'💾',title:'Enregistre une copie de tes données',sub:lb?'Dernière copie '+rel(diff(lb)):'Aucune copie pour l\'instant',act:`saveBackup()`});
   return out;}
 
@@ -247,7 +249,7 @@ function tilesV(tdN,lateN,sred){const t=TODAY(),wk=agenda(t,addDays(t,7)).length
   return `<div class="tiles">
   ${tile('📅',tdN,'Agenda',`aujourd'hui · ${wk} sur 7 j`,"go('agenda')")}
   ${tile('☑️',openT,'Tâches',lateN?`<span style="color:var(--ko)">${lateN} en retard</span>`:'à faire',"go('taches')",lateN)}
-  ${tile('💳',nAct,'Abonnements',nEv?nEv+' à évaluer':nCh?'+ '+nCh+' charges fixes':'actifs',"go('subs')",sred)}
+  ${tile('💰',nAct+nCh,'Budget','abos · appart · impôts · crédits',"go('budget')",sred)}
   ${tile('🛒',shop,'Courses','article'+(shop>1?'s':'')+' à acheter',"go('courses')")}
   ${tile('📦',S.stock.length,'Chez moi',low?low+' à racheter':'produits suivis',"go('stock')",low)}
   ${tile('🔨',tr.n,'Travaux',tr.sub,"goProj('travaux')")}
@@ -313,32 +315,46 @@ V.agenda=()=>{if(!R.agM)R.agM=TODAY().slice(0,8)+'01';if(!R.agD)R.agD=TODAY();
 function agMove(k){const d=parse(R.agM);d.setMonth(d.getMonth()+k);R.agM=iso(d);render();}
 
 /* ================= Abonnements ================= */
-const SUB_CATS=['Téléphone','Box internet','Assurance','Sport','Streaming vidéo','Musique','Logiciel / Cloud','Banque','Énergie','Transport','Presse / Lecture','Jeux','Autre','Prêt / crédit','Logement','Impôts & cotisations'];
-const CHARGE_CATS=['Prêt / crédit','Logement','Impôts & cotisations'];const isCharge=s=>CHARGE_CATS.includes(s.cat);
+const SUB_CATS=['Téléphone','Box internet','Assurance','Sport','Streaming vidéo','Musique','Logiciel / Cloud','Banque','Énergie','Transport','Presse / Lecture','Jeux','Autre','Prêt immobilier','Logement','Prêt / crédit','Impôts & cotisations'];
+const GROUPS={abos:{icon:'💳',name:'Abonnements',cats:[]},appart:{icon:'🏠',name:'Appart',cats:['Prêt immobilier','Logement'],hint:'prêt et syndic'},impots:{icon:'🏛️',name:'Impôts',cats:['Impôts & cotisations'],hint:'impôts, Urssaf'},credits:{icon:'💶',name:'Crédits',cats:['Prêt / crédit'],hint:'Cofidis, FLOA…'}};
+const groupOf=s=>Object.keys(GROUPS).find(g=>GROUPS[g].cats.includes(s.cat))||'abos';
+const CHARGE_CATS=['Prêt immobilier','Logement','Prêt / crédit','Impôts & cotisations'];const isCharge=s=>CHARGE_CATS.includes(s.cat);
 const FACT={semaine:52/12,mois:1,trimestre:1/3,an:1/12};
 const monthly=s=>num(s.amount)*(FACT[s.period]||1);
 const subsMonthly=(st,ch=false)=>S.subs.filter(s=>s.status===st&&isCharge(s)===ch).reduce((a,s)=>a+monthly(s),0);
 const SUB_F=[{k:'name',l:'Nom',req:1,ph:'Netflix, Free mobile, MAIF…'},{k:'cat',l:'Catégorie',t:'select',o:SUB_CATS},{k:'amount',l:'Montant (€)',t:'number',req:1},{k:'period',l:'Fréquence',t:'select',o:[['mois','Par mois'],['an','Par an'],['trimestre','Par trimestre'],['semaine','Par semaine']]},
   {k:'nextDate',l:'Prochain prélèvement / renouvellement',t:'date'},{k:'trialEnd',l:"Fin de période d'essai (si essai)",t:'date'},{k:'engageEnd',l:"Fin d'engagement (si engagement)",t:'date'},
   {k:'status',l:'Statut',t:'select',o:[['actif','✅ Actif'],['à évaluer','🤔 À évaluer (je teste / j\'hésite)'],['résilié','❌ Résilié']]},{k:'alertDays',l:'Me prévenir X jours avant (vide = réglage général)',t:'number'},{k:'link',l:'Lien espace client',ph:'https://…'},{k:'notes',l:'Notes (offre, conditions de résiliation, identifiant…)',t:'textarea'}];
-function editSub(id){edit('subs',id,'abonnement',SUB_F,{status:'actif',period:'mois',cat:'Streaming vidéo'});}
+function editSub(id,cat){edit('subs',id,cat&&CHARGE_CATS.includes(cat)?'prélèvement':'abonnement',SUB_F,{status:'actif',period:'mois',cat:cat||'Streaming vidéo'});}
+const grpTotal=g=>S.subs.filter(s=>groupOf(s)===g&&(g==='abos'?s.status==='actif':s.status!=='résilié')).reduce((a,s)=>a+monthly(s),0);
+const grpCount=g=>S.subs.filter(s=>groupOf(s)===g&&(g==='abos'?s.status==='actif':s.status!=='résilié')).length;
+V.budget=()=>{const tot=Object.keys(GROUPS).reduce((a,g)=>a+grpTotal(g),0);
+  return ['Budget',`<div class="card"><h3>Prélèvements réguliers</h3><div style="display:flex;gap:16px;flex-wrap:wrap"><div><div style="font-size:24px;font-weight:700">${eur(tot)}</div><div class="s">par mois</div></div><div><div style="font-size:24px;font-weight:700">${eur(tot*12)}</div><div class="s">par an</div></div></div>
+  <div style="display:flex;height:10px;border-radius:9px;overflow:hidden;margin-top:12px;background:var(--card2)">${Object.keys(GROUPS).map((g,i)=>`<i style="width:${tot?grpTotal(g)/tot*100:0}%;background:${['var(--ac)','var(--ok)','var(--wa)','var(--ko)'][i]}"></i>`).join('')}</div>
+  <div class="s" style="margin-top:6px">${Object.keys(GROUPS).map((g,i)=>`<span style="color:${['var(--ac)','var(--ok)','var(--wa)','var(--ko)'][i]}">●</span> ${GROUPS[g].name} ${tot?Math.round(grpTotal(g)/tot*100):0} %`).join(' &nbsp; ')}</div></div>
+  <div class="catgrid">${Object.entries(GROUPS).map(([g,G])=>`<div class="tile" onclick="openGroup('${g}')" style="min-height:118px"><div class="ti">${G.icon}</div><div class="l" style="margin-top:6px;font-size:14px">${G.name}</div><div class="v" style="margin-top:2px">${eur(grpTotal(g))}</div><div class="sub">par mois · ${grpCount(g)} ligne${grpCount(g)>1?'s':''}</div></div>`).join('')}</div>`];};
+function openGroup(g){R.subG=g;R.subF='actif';R.tab='subs';pushNav();render();window.scrollTo(0,0);}
+function groupV(g){const G=GROUPS[g],items=S.subs.filter(s=>groupOf(s)===g).sort((a,b)=>(a.status==='résilié')-(b.status==='résilié')||monthly(b)-monthly(a)),t=grpTotal(g);
+  return [G.icon+' '+G.name,`<div class="kpis"><div class="kpi"><div class="v">${eur(t)}</div><div class="l">par mois</div></div><div class="kpi"><div class="v">${eur(t*12)}</div><div class="l">par an</div></div><div class="kpi"><div class="v">${grpCount(g)}</div><div class="l">lignes</div></div></div>
+  <div class="card"><div class="list">${items.length?items.map(subRow).join(''):'<div class="empty">Rien ici. Ajoute avec le bouton +</div>'}</div></div>
+  <div class="s" style="margin:4px 2px">${G.hint?'Contient : '+G.hint+'. ':''}Pour déplacer une ligne, change sa catégorie (${G.cats.join(', ')}).</div>
+  <button class="fab" onclick="editSub(null,'${G.cats[0]}')">+</button>`];}
 function subRow(s){const nx=nextOcc(s.nextDate,s.period),b=[];
   if(s.trialEnd&&diff(s.trialEnd)>=0)b.push(`<span class="badge b-ko">essai → ${fd(s.trialEnd,{day:'numeric',month:'short'})}</span>`);
   if(s.status==='à évaluer')b.push('<span class="badge b-wa">à évaluer</span>');
   return `<div class="row"><div class="grow" onclick="editSub('${s.id}')"><div class="t ell">${esc(s.name)} ${b.join(' ')}</div><div class="s ell">${esc(s.cat||'')}${nx?' · renouv. '+rel(diff(nx)):''}${s.period!=='mois'?' · '+eur(monthly(s))+'/mois':''}</div></div><div style="text-align:right"><div class="t">${eur(s.amount)}</div><div class="s">/${s.period}</div></div>${s.link?`<button class="ib" title="Espace client" onclick="openUrl('${esc(safeUrl(s.link))}')">↗</button>`:''}<button class="ib" title="Chercher moins cher" onclick="dealSearch('${s.id}')">🔎</button></div>`;}
-V.subs=()=>{const act=subsMonthly('actif'),ev=subsMonthly('à évaluer'),ch=S.subs.filter(s=>isCharge(s)&&s.status!=='résilié').reduce((a,s)=>a+monthly(s),0);
-  const cnt=st=>st==='charges'?S.subs.filter(s=>isCharge(s)&&s.status!=='résilié').length:st==='actif'?S.subs.filter(s=>s.status==='actif'&&!isCharge(s)).length:S.subs.filter(s=>s.status===st).length;
+V.subs=()=>{if(R.subG&&R.subG!=='abos')return groupV(R.subG);const act=subsMonthly('actif'),ev=subsMonthly('à évaluer'),ch=S.subs.filter(s=>isCharge(s)&&s.status!=='résilié').reduce((a,s)=>a+monthly(s),0);
+  const cnt=st=>S.subs.filter(s=>!isCharge(s)&&(st==='tous'||s.status===st)).length;
   const cats={};S.subs.filter(s=>s.status==='actif'&&!isCharge(s)).forEach(s=>{const c=s.cat||'Autre';cats[c]=(cats[c]||0)+monthly(s)});
   const cl=Object.entries(cats).sort((a,b)=>b[1]-a[1]),mx=cl.length?cl[0][1]:1;
   const chc={};S.subs.filter(s=>isCharge(s)&&s.status!=='résilié').forEach(s=>{chc[s.cat]=(chc[s.cat]||0)+monthly(s)});
-  const list=S.subs.filter(s=>R.subF==='tous'||(R.subF==='charges'?isCharge(s)&&s.status!=='résilié':R.subF==='actif'?s.status==='actif'&&!isCharge(s):s.status===R.subF)).sort((a,b)=>monthly(b)-monthly(a));
+  const list=S.subs.filter(s=>!isCharge(s)&&(R.subF==='tous'||s.status===R.subF)).sort((a,b)=>monthly(b)-monthly(a));
   return ['Abonnements',`
   <div class="kpis"><div class="kpi"><div class="v">${eur(act)}</div><div class="l">par mois</div></div><div class="kpi"><div class="v">${eur(act*12)}</div><div class="l">par an</div></div><div class="kpi"><div class="v">${cnt('actif')}</div><div class="l">abonnements</div></div></div>
-  ${ch?`<div class="card" onclick="R.subF='charges';render()" style="cursor:pointer"><h3>Charges fixes<span class="sp"></span><b style="color:var(--tx);font-size:15px;text-transform:none;letter-spacing:0">${eur(ch)} / mois</b></h3><div class="s">${eur(ch*12)} par an · ${Object.entries(chc).map(([c,v])=>esc(c)+' '+eur(v)).join(' · ')}</div><div class="s" style="margin-top:6px">Total abonnements + charges : <b style="color:var(--tx)">${eur(act+ch)} / mois</b></div></div>`:''}
   ${ev?`<div class="card"><div class="t">🤔 ${cnt('à évaluer')} à évaluer : +${eur(ev)}/mois</div><div class="s">Si tu les gardes, ton total passe à ${eur(act+ev)}/mois, soit ${eur((act+ev)*12)}/an.</div></div>`:''}
   ${cl.length?`<div class="card"><h3>Abonnements par catégorie (mensuel)</h3>${cl.map(([c,v])=>`<div style="margin:8px 0"><div style="display:flex;gap:8px"><span class="grow">${esc(c)}</span><b>${eur(v)}</b><span class="s" style="width:38px;text-align:right">${Math.round(v/act*100)}%</span></div><div class="bar"><i style="width:${v/mx*100}%"></i></div></div>`).join('')}</div>`:''}
   <div class="card"><h3>Trouver des économies</h3><div class="s" style="margin-bottom:10px">${S.settings.lastReview?'Dernière revue : '+fdl(S.settings.lastReview):'Aucune revue faite pour l\'instant.'} Claude reçoit la liste complète et cherche offres moins chères, promos et doublons.</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" onclick="reviewSubs()">✨ Analyser avec Claude</button><button class="btn" onclick="markReview()">✓ Revue faite</button></div></div>
-  <div class="chips">${[['actif','Abonnements'],['charges','Charges fixes'],['à évaluer','À évaluer'],['résilié','Résiliés'],['tous','Tous']].map(([k,l])=>`<button class="chip ${R.subF===k?'on':''}" onclick="R.subF='${k}';render()">${l} (${k==='tous'?S.subs.length:cnt(k)})</button>`).join('')}</div>
+  <div class="chips">${[['actif','Actifs'],['à évaluer','À évaluer'],['résilié','Résiliés'],['tous','Tous']].map(([k,l])=>`<button class="chip ${R.subF===k?'on':''}" onclick="R.subF='${k}';render()">${l} (${cnt(k)})</button>`).join('')}</div>
   <div class="card"><div class="list">${list.length?list.map(subRow).join(''):'<div class="empty">Aucun abonnement ici. Ajoute-les avec le bouton +</div>'}</div></div>
   <button class="fab" onclick="editSub()">+</button>`];};
 function dealSearch(id){const s=S.subs.find(x=>x.id===id);openUrl('https://www.google.com/search?q='+encodeURIComponent(`${s.name} ${s.cat||''} offre moins chère promo ${new Date().getFullYear()}`));}
@@ -598,7 +614,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.11 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.12 · fonctionne hors ligne</div>`];
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function backupBlob(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}const st=clone(S);delete st._ph;
   return new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'});}
