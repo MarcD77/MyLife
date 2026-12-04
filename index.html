@@ -25,15 +25,6 @@ nav button.add .i{background:var(--ac);color:#0b1020;filter:none;opacity:1;width
 .tile .l{font-size:12px;color:var(--tx);font-weight:600}.tile .sub{font-size:11px;color:var(--mu);margin-top:auto;padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .dot{position:absolute;top:9px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--ko)}
 .thumb{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none;background:var(--card2);display:flex;align-items:center;justify-content:center;font-size:22px}
-.appgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 8px;margin-top:4px}
-.app{display:flex;flex-direction:column;align-items:center;gap:6px;text-decoration:none;color:var(--tx);font-size:12px;text-align:center;cursor:pointer;line-height:1.2}
-.app .ic{width:54px;height:54px;border-radius:15px;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;position:relative;overflow:hidden;flex:none}
-.app .ic img{width:34px;height:34px;position:absolute;inset:0;margin:auto;border-radius:6px}
-.app .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.ed .app .ic{outline:2px dashed var(--ac);outline-offset:2px}
-.catgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
-.tile.wide{grid-column:1/-1;flex-direction:row;align-items:center;gap:12px;min-height:0;padding:12px 14px}
-.tile.wide .ti{font-size:26px}.tile.wide .v{margin:0;font-size:16px}
 .sec{font-size:13px;color:var(--mu);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin:18px 2px 0}
 nav button.on{color:var(--ac)}nav button.on .i{filter:none;opacity:1}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin:10px 0}
@@ -132,7 +123,7 @@ function occ(start,p,from,to){const out=[];if(!start)return out;
 function nextOcc(start,p){const t=TODAY();return occ(start,p||'none',t,addDays(t,800))[0]||null;}
 
 /* ================= Données ================= */
-const DEFAULT={v:1,subs:[],stock:[],shop:[],checked:{},lists:[],wish:[],people:[],events:[],projects:[],sales:[],net:[],appCats:[],apps:[],appInfos:[],settings:{name:'Marc',alertDays:7,lastBackup:null,lastReview:null}};
+const DEFAULT={v:1,subs:[],stock:[],shop:[],checked:{},lists:[],wish:[],people:[],events:[],projects:[],sales:[],net:[],settings:{name:'Marc',alertDays:7,lastBackup:null,lastReview:null}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 let S=clone(DEFAULT),db=null;
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('malife',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('photos');};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
@@ -231,7 +222,7 @@ function overdue(){const t=TODAY(),out=[];
   return out;}
 function agRow(x,showDate){return `<div class="row ${x.done?'done':''}">${x.check?`<input type="checkbox" ${x.done?'checked':''} onclick="${x.tog}">`:`<span class="ico">${x.icon}</span>`}<div class="grow" onclick="${x.act}"><div class="t ell">${esc(x.title)}</div><div class="s ell">${[showDate?fd(x.date):'',x.time?esc(x.time):'',esc(x.sub||'')].filter(Boolean).join(' · ')}</div></div></div>`;}
 function aRow(a){return `<div class="row" onclick="${a.act}" style="cursor:pointer"><span class="ico">${a.icon}</span><div class="grow"><div class="t" ${a.red?'style="color:var(--ko)"':''}>${esc(a.title)}</div>${a.sub?`<div class="s">${esc(a.sub)}</div>`:''}</div><span class="s">›</span></div>`;}
-const dataCount=()=>S.subs.length+S.stock.length+S.projects.length+S.people.length+S.events.length+S.wish.length+S.sales.length+S.net.length+S.appInfos.length;
+const dataCount=()=>S.subs.length+S.stock.length+S.projects.length+S.people.length+S.events.length+S.wish.length+S.sales.length+S.net.length;
 function alerts(){const out=[],ad=num(S.settings.alertDays)||7;
   S.subs.filter(s=>s.status!=='résilié').forEach(s=>{const a=s.alertDays===''||s.alertDays==null?ad:num(s.alertDays);
     if(s.trialEnd){const n=diff(s.trialEnd);if(n>=0&&n<=a)out.push({isSub:1,red:1,icon:'⏳',title:`Fin d'essai ${s.name} ${rel(n)}`,sub:'Garder ou résilier ?',act:`editSub('${s.id}')`});}
@@ -254,7 +245,6 @@ function tilesV(tdN,lateN,sred){const t=TODAY(),wk=agenda(t,addDays(t,7)).length
   const nb=S.people.map(p=>({p,nx:nextOcc(p.birthday,'an')})).filter(x=>x.nx).sort((a,b)=>a.nx.localeCompare(b.nx))[0];
   const sc=S.sales.filter(x=>x.status!=='Vendu'),son=sc.filter(x=>x.status==='En ligne').length,nAct=S.subs.filter(x=>x.status==='actif').length,nEv=S.subs.filter(x=>x.status==='à évaluer').length;
   return `<div class="tiles">
-  <div class="tile wide" onclick="go('apps')"><div class="ti">📱</div><div class="grow"><div class="v">Mes applis</div><div class="sub" style="padding:0">${S.apps.length} raccourcis · ${S.appCats.length} catégories</div></div><span class="s">›</span></div>
   ${tile('📅',tdN,'Agenda',`aujourd'hui · ${wk} sur 7 j`,"go('agenda')")}
   ${tile('☑️',openT,'Tâches',lateN?`<span style="color:var(--ko)">${lateN} en retard</span>`:'à faire',"go('taches')",lateN)}
   ${tile('💳',nAct,'Abonnements',nEv?nEv+' à évaluer':'actifs',"go('subs')",sred)}
@@ -293,7 +283,6 @@ function quickAdd(){openModal(`<h2>Ajouter</h2><div class="actions col">
   <button class="btn" onclick="hideModal();editPerson()">🎂 Anniversaire</button>
   <button class="btn" onclick="hideModal();editSale()">🏷️ Objet à vendre</button>
   <button class="btn" onclick="hideModal();editNet()">📡 Appareil du réseau</button>
-  <button class="btn" onclick="hideModal();pickApp()">📱 Raccourci d'appli</button>
   <button class="btn" onclick="closeModal()">Annuler</button></div>`);}
 
 /* ================= Événements / tâches ================= */
@@ -571,73 +560,6 @@ V.reseau=()=>{const g=groupBy(S.net.map(d=>({...d,k:d.type||'other'})),'k');cons
   ${S.net.length?Object.keys(NET_T).filter(k=>g[k]).map(k=>`<div class="card"><h3>${NET_T[k]}</h3><div class="list">${g[k].map(d=>`<div class="row"><div class="grow" onclick="editNet('${d.id}')"><div class="t ell">${esc(d.name)}</div><div class="s ell">${[d.ip,d.brand,d.login?'id : '+d.login:''].filter(Boolean).map(esc).join(' · ')||'—'}</div></div>${netUrl(d)?`<a class="btn sm" style="text-decoration:none" href="${esc(netUrl(d))}" target="_blank" rel="noopener">Ouvrir ↗</a>`:''}</div>`).join('')}</div></div>`).join(''):'<div class="card empty">Aucun appareil enregistré</div>'}
   <button class="fab" onclick="editNet()">+</button>`];};
 
-/* ================= Mes applis ================= */
-const A=(n,u)=>[n,u];
-const APP_SEED=[
- ['🏦','Banque','Banque',[]],
- ['🏋️','Sport','Sport',[A('Basic-Fit','https://www.basic-fit.com/fr-fr'),A('Strava','https://www.strava.com'),A('Decathlon','https://www.decathlon.fr')]],
- ['🎵','Musique','Musique',[A('Spotify','https://open.spotify.com'),A('Deezer','https://www.deezer.com'),A('YouTube Music','https://music.youtube.com')]],
- ['🎬','Vidéo','Streaming vidéo',[A('Netflix','https://www.netflix.com'),A('YouTube','https://www.youtube.com'),A('Prime Video','https://www.primevideo.com')]],
- ['✈️','Voyage','',[A('Google Flights','https://www.google.com/travel/flights'),A('Skyscanner','https://www.skyscanner.fr'),A('Booking','https://www.booking.com'),A('Airbnb','https://www.airbnb.fr'),A('SNCF Connect','https://www.sncf-connect.com'),A('Rentalcars','https://www.rentalcars.com'),A('Tricount','https://tricount.com')]],
- ['🛍️','Acheter','',[A('Amazon','https://www.amazon.fr'),A('Cdiscount','https://www.cdiscount.com'),A('Fnac','https://www.fnac.com')]],
- ['♻️','Occasion','',[A('Leboncoin','https://www.leboncoin.fr'),A('Vinted','https://www.vinted.fr'),A('Back Market','https://www.backmarket.fr'),A('eBay','https://www.ebay.fr')]],
- ['🛒','Courses','',[A('Carrefour','https://www.carrefour.fr'),A('E.Leclerc','https://www.e.leclerc'),A('Auchan','https://www.auchan.fr'),A('Intermarché','https://www.intermarche.com')]],
- ['🔵','Google','',[A('Agenda','https://calendar.google.com'),A('Photos','https://photos.google.com'),A('Drive','https://drive.google.com'),A('Gmail','https://mail.google.com'),A('Maps','https://maps.google.com'),A('Keep','https://keep.google.com'),A('Mots de passe','https://passwords.google.com')]],
- ['📄','Papiers & santé','Assurance',[A('impots.gouv','https://www.impots.gouv.fr'),A('Ameli','https://www.ameli.fr'),A('Doctolib','https://www.doctolib.fr')]]];
-function seedApps(){if(S.settings.appsSeeded)return;S.settings.appsSeeded=true;
-  APP_SEED.forEach(([icon,name,subCat,apps],i)=>{const id=uid();S.appCats.push({id,icon,name,subCat,order:i});apps.forEach(([n,u])=>S.apps.push({id:uid(),catId:id,name:n,url:u,icon:'',note:''}));});save();}
-const playPkg=u=>{const m=String(u||'').match(/play\.google\.com\/store\/apps\/details\?(?:[^#]*&)?id=([\w.]+)/i);return m?m[1]:null;};
-const isAndroid=/android/i.test(navigator.userAgent);
-const appHref=u=>{if(!u)return '';const pk=playPkg(u);if(pk){const play='https://play.google.com/store/apps/details?id='+pk;return isAndroid?`intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${pk};S.browser_fallback_url=${encodeURIComponent(play)};end`:play;}
-  return /^[a-z][a-z0-9+.-]*:/i.test(u)?u:'https://'+u;};
-function favicon(u){if(playPkg(u))return '';try{const h=new URL(appHref(u)).hostname;return h?`https://www.google.com/s2/favicons?domain=${encodeURIComponent(h)}&sz=64`:''}catch(e){return ''}}
-const cats=()=>[...S.appCats].sort((a,b)=>num(a.order)-num(b.order));
-V.apps=()=>{if(R.cat)return appCatV();seedApps();
-  return ['Mes applis',`<div class="s" style="margin:2px 2px 0">Tes raccourcis rangés par usage. Un tap ouvre l'appli ou le site, où tu es déjà connecté : aucun mot de passe n'est stocké ici.</div>
-  <div class="catgrid">${cats().map(c=>{const n=S.apps.filter(a=>a.catId===c.id).length,ni=S.appInfos.filter(x=>x.catId===c.id).length;return `<div class="tile" onclick="openCat('${c.id}')" style="min-height:84px"><div class="ti">${esc(c.icon||'📁')}</div><div class="l" style="margin-top:6px;font-size:14px">${esc(c.name)}</div><div class="sub">${n} appli${n>1?'s':''}${ni?' · '+ni+' info'+(ni>1?'s':''):''}</div></div>`}).join('')}
-  <div class="tile" onclick="editCat()" style="min-height:84px;border-style:dashed;align-items:center;justify-content:center"><div class="ti">＋</div><div class="l" style="margin-top:6px">Catégorie</div></div></div>`];};
-const APP_CAT=[
-['Crédit Agricole','https://www.credit-agricole.fr','Banque'],['BNP Paribas','https://mabanque.bnpparibas','Banque'],['Société Générale','https://particuliers.sg.fr','Banque'],['LCL','https://www.lcl.fr','Banque'],['Caisse d\'Épargne','https://www.caisse-epargne.fr','Banque'],['Banque Populaire','https://www.banquepopulaire.fr','Banque'],['La Banque Postale','https://www.labanquepostale.fr','Banque'],['Crédit Mutuel','https://www.creditmutuel.fr','Banque'],['CIC','https://www.cic.fr','Banque'],['BoursoBank','https://www.boursobank.com','Banque'],['Fortuneo','https://www.fortuneo.fr','Banque'],['Hello bank!','https://www.hellobank.fr','Banque'],['Revolut','https://www.revolut.com','Banque'],['N26','https://n26.com','Banque'],['PayPal','https://www.paypal.com','Banque'],
-['Garmin Connect','https://connect.garmin.com','Sport'],['MyFitnessPal','https://www.myfitnesspal.com','Sport'],['Fitness Park','https://www.fitnesspark.fr','Sport'],['Keep Cool','https://www.keepcool.fr','Sport'],['Strava','https://www.strava.com','Sport'],['Decathlon','https://www.decathlon.fr','Sport'],['Basic-Fit','https://www.basic-fit.com/fr-fr','Sport'],
-['Spotify','https://open.spotify.com','Musique'],['Deezer','https://www.deezer.com','Musique'],['Apple Music','https://music.apple.com','Musique'],['Amazon Music','https://music.amazon.fr','Musique'],['SoundCloud','https://soundcloud.com','Musique'],['Shazam','https://www.shazam.com','Musique'],['Qobuz','https://www.qobuz.com','Musique'],
-['Netflix','https://www.netflix.com','Vidéo'],['Disney+','https://www.disneyplus.com','Vidéo'],['Canal+','https://www.canalplus.com','Vidéo'],['Prime Video','https://www.primevideo.com','Vidéo'],['Apple TV','https://tv.apple.com','Vidéo'],['YouTube','https://www.youtube.com','Vidéo'],['Twitch','https://www.twitch.tv','Vidéo'],['france.tv','https://www.france.tv','Vidéo'],['TF1+','https://www.tf1.fr','Vidéo'],
-['Air France','https://www.airfrance.fr','Voyage'],['easyJet','https://www.easyjet.com','Voyage'],['Ryanair','https://www.ryanair.com','Voyage'],['Vueling','https://www.vueling.com','Voyage'],['Transavia','https://www.transavia.com','Voyage'],['SNCF Connect','https://www.sncf-connect.com','Voyage'],['OUIGO','https://www.ouigo.com','Voyage'],['Trainline','https://www.thetrainline.com','Voyage'],['BlaBlaCar','https://www.blablacar.fr','Voyage'],['Booking','https://www.booking.com','Voyage'],['Airbnb','https://www.airbnb.fr','Voyage'],['Expedia','https://www.expedia.fr','Voyage'],['Hotels.com','https://fr.hotels.com','Voyage'],['Kayak','https://www.kayak.fr','Voyage'],['Skyscanner','https://www.skyscanner.fr','Voyage'],['Google Flights','https://www.google.com/travel/flights','Voyage'],['Rentalcars','https://www.rentalcars.com','Voyage'],['Hertz','https://www.hertz.fr','Voyage'],['Europcar','https://www.europcar.fr','Voyage'],['Sixt','https://www.sixt.fr','Voyage'],['Uber','https://www.uber.com','Voyage'],['Waze','https://www.waze.com','Voyage'],['Tripadvisor','https://www.tripadvisor.fr','Voyage'],['Tricount','https://tricount.com','Voyage'],
-['Amazon','https://www.amazon.fr','Acheter'],['Cdiscount','https://www.cdiscount.com','Acheter'],['Fnac','https://www.fnac.com','Acheter'],['Darty','https://www.darty.com','Acheter'],['Boulanger','https://www.boulanger.com','Acheter'],['Leroy Merlin','https://www.leroymerlin.fr','Acheter'],['Castorama','https://www.castorama.fr','Acheter'],['Brico Dépôt','https://www.bricodepot.fr','Acheter'],['ManoMano','https://www.manomano.fr','Acheter'],['IKEA','https://www.ikea.com/fr/fr/','Acheter'],['Zalando','https://www.zalando.fr','Acheter'],['Veepee','https://www.veepee.fr','Acheter'],['AliExpress','https://fr.aliexpress.com','Acheter'],
-['Leboncoin','https://www.leboncoin.fr','Occasion'],['Vinted','https://www.vinted.fr','Occasion'],['Back Market','https://www.backmarket.fr','Occasion'],['eBay','https://www.ebay.fr','Occasion'],['Rakuten','https://fr.shopping.rakuten.com','Occasion'],['Label Emmaüs','https://www.label-emmaus.co','Occasion'],
-['Carrefour','https://www.carrefour.fr','Courses'],['E.Leclerc','https://www.e.leclerc','Courses'],['Auchan','https://www.auchan.fr','Courses'],['Intermarché','https://www.intermarche.com','Courses'],['Lidl','https://www.lidl.fr','Courses'],['Courses U','https://www.coursesu.com','Courses'],['Monoprix','https://www.monoprix.fr','Courses'],['Picard','https://www.picard.fr','Courses'],['Uber Eats','https://www.ubereats.com','Courses'],['Deliveroo','https://deliveroo.fr','Courses'],['Too Good To Go','https://www.toogoodtogo.com','Courses'],
-['Agenda','https://calendar.google.com','Google'],['Photos','https://photos.google.com','Google'],['Drive','https://drive.google.com','Google'],['Gmail','https://mail.google.com','Google'],['Maps','https://maps.google.com','Google'],['Keep','https://keep.google.com','Google'],['Mots de passe','https://passwords.google.com','Google'],['Google Home','https://home.google.com','Google'],['Traduction','https://translate.google.com','Google'],
-['impots.gouv','https://www.impots.gouv.fr','Papiers & santé'],['Ameli','https://www.ameli.fr','Papiers & santé'],['Doctolib','https://www.doctolib.fr','Papiers & santé'],['Mon espace santé','https://www.monespacesante.fr','Papiers & santé'],['CAF','https://www.caf.fr','Papiers & santé'],['ANTS','https://ants.gouv.fr','Papiers & santé'],['Service-Public','https://www.service-public.fr','Papiers & santé'],['EDF','https://particulier.edf.fr','Papiers & santé'],['Engie','https://particuliers.engie.fr','Papiers & santé'],['Free','https://www.free.fr','Papiers & santé'],['Orange','https://www.orange.fr','Papiers & santé'],['SFR','https://www.sfr.fr','Papiers & santé'],['Bouygues Telecom','https://www.bouyguestelecom.fr','Papiers & santé']];
-let PICKCAT=null;
-function pickApp(catId){seedApps();PICKCAT=catId||R.cat||(cats()[0]||{}).id;const c=S.appCats.find(x=>x.id===PICKCAT);
-  openModal(`<h2>Ajouter une appli${c?' · '+esc(c.name):''}</h2><input id="pq" placeholder="Tape le nom : Crédit Agricole, Garmin, Lidl…" oninput="pickRes()" autocomplete="off"><div id="pres" style="margin-top:6px"></div>
-  <div class="actions col"><button class="btn" onclick="const v=$('#pq').value;hideModal();editApp(null,PICKCAT,{name:v})">✏️ Pas dans la liste : saisir l'adresse moi-même</button><button class="btn p" onclick="closeModal()">Terminé</button></div>`);pickRes();}
-function pickRes(){const el=$('#pres');if(!el)return;const q=norm($('#pq').value).trim(),c=S.appCats.find(x=>x.id===PICKCAT),have=new Set(S.apps.filter(a=>a.catId===PICKCAT).map(a=>norm(a.name)));
-  const l=APP_CAT.map((a,i)=>[...a,i]).filter(([n,u,k])=>q?norm(n).includes(q):(c&&k===c.name));
-  el.innerHTML=(q?'':`<div class="s">${l.length?'Suggestions pour cette catégorie — ou tape un nom ci-dessus :':'Tape le nom de l\'appli ci-dessus.'}</div>`)+
-   (l.length?`<div class="list">${l.slice(0,30).map(([n,u,k,i])=>{const ok=have.has(norm(n));return `<div class="row"><div class="app" style="flex-direction:row;gap:10px;flex:1;min-width:0;text-align:left"><div class="ic" style="width:40px;height:40px;font-size:18px">${esc(n.charAt(0))}<img src="${favicon(u)}" alt="" style="width:26px;height:26px" onerror="this.remove()"></div><div class="grow"><div class="t ell">${esc(n)}</div><div class="s ell">${esc(k)}</div></div></div>${ok?'<span class="badge b-ok">✓ ajoutée</span>':`<button class="btn sm p" onclick="addCatalog(${i})">Ajouter</button>`}</div>`}).join('')}</div>`:
-   (q?`<div class="empty">« ${esc($('#pq').value)} » n'est pas dans la liste.</div><a class="btn" style="display:block;text-decoration:none" href="https://www.google.com/search?q=${encodeURIComponent($('#pq').value+' site officiel')}" target="_blank" rel="noopener">🔎 Trouver son site sur Google</a><div class="s" style="margin-top:6px">Copie l'adresse du site trouvé, puis « saisir l'adresse moi-même » ci-dessous.</div>`:''));}
-function addCatalog(i){const[n,u]=APP_CAT[i];S.apps.push({id:uid(),catId:PICKCAT,name:n,url:u,icon:'',note:''});save();render();toast(n+' ajoutée ✓');pickRes();}
-function openCat(id){if(R.tab!=='apps'){R.tab='apps';}R.cat=id;R.appEdit=false;pushNav();render();window.scrollTo(0,0);}
-function appCatV(){const c=S.appCats.find(x=>x.id===R.cat);if(!c){R.cat=null;return V.apps();}
-  const apps=S.apps.filter(a=>a.catId===c.id),infos=S.appInfos.filter(x=>x.catId===c.id).sort((a,b)=>num(a.order)-num(b.order));
-  const tot=infos.filter(x=>x.amount!==''&&x.amount!=null).reduce((a,x)=>a+num(x.amount),0),hasAmt=infos.some(x=>x.amount!==''&&x.amount!=null);
-  const subs=c.subCat?S.subs.filter(x=>x.cat===c.subCat&&x.status!=='résilié'):[];
-  const ic=a=>{const f=a.icon?'':favicon(a.url);return `<div class="ic">${esc(a.icon||(a.name||'?').charAt(0).toUpperCase())}${f?`<img src="${f}" alt="" onerror="this.remove()">`:''}</div>`;};
-  return [`${c.icon||''} ${c.name}`,`<div class="card ${R.appEdit?'ed':''}"><h3>Applis<span class="sp"></span><button class="btn sm" onclick="R.appEdit=!R.appEdit;render()">${R.appEdit?'✓ Terminé':'✎ Modifier'}</button></h3>
-    ${R.appEdit?'<div class="s" style="margin-bottom:8px">Touche une appli pour la modifier, la déplacer ou la supprimer.</div>':''}
-    <div class="appgrid">${apps.map(a=>R.appEdit?`<div class="app" onclick="editApp('${a.id}')">${ic(a)}<span class="nm">${esc(a.name)}</span></div>`:`<a class="app" href="${esc(appHref(a.url))}" target="_blank" rel="noopener">${ic(a)}<span class="nm">${esc(a.name)}</span></a>`).join('')}
-    <div class="app" onclick="pickApp('${c.id}')"><div class="ic" style="border-style:dashed;color:var(--mu)">＋</div><span class="nm s">Ajouter</span></div></div>
-    ${apps.some(a=>a.note)?`<div class="list" style="margin-top:12px">${apps.filter(a=>a.note).map(a=>`<div class="row"><div class="grow"><div class="t">${esc(a.name)}</div><div class="s pre">${esc(a.note)}</div></div></div>`).join('')}</div>`:''}</div>
-  <div class="card"><h3>Infos & montants<span class="sp"></span><button class="btn sm" onclick="editInfo(null,'${c.id}')">+ Ajouter</button></h3>
-    <div class="list">${infos.length?infos.map(x=>`<div class="row" onclick="editInfo('${x.id}')" style="cursor:pointer"><div class="grow"><div class="t ell">${esc(x.label)}</div><div class="s ell">${[x.value,x.date?'màj '+fd(x.date,{day:'numeric',month:'short',year:'numeric'}):''].filter(Boolean).map(esc).join(' · ')}</div></div>${x.amount!==''&&x.amount!=null?`<b>${eur(x.amount)}</b>`:''}</div>`).join(''):`<div class="empty">${c.name==='Banque'?'Ex. : solde compte courant, Livret A, prochain prélèvement…':'Ex. : tarif, numéro de contrat, date de renouvellement…'}</div>`}</div>
-    ${hasAmt?`<div class="row" style="border-top:1px solid var(--line);margin-top:4px"><div class="grow t">Total</div><b>${eur(tot)}</b></div>`:''}</div>
-  ${subs.length?`<div class="card"><h3>Abonnements liés<span class="sp"></span><span class="badge">${eur(subs.filter(x=>x.status==='actif').reduce((a,x)=>a+monthly(x),0))} / mois</span></h3><div class="list">${subs.map(subRow).join('')}</div></div>`:''}
-  <div style="text-align:center;margin-top:14px"><button class="btn sm" onclick="editCat('${c.id}')">✎ Renommer ou supprimer la catégorie</button></div>`];}
-function editCat(id){edit('appCats',id,'catégorie',[{k:'icon',l:'Icône (un emoji)',ph:'🏦'},{k:'name',l:'Nom',req:1,ph:'Banque, Sport, Voyage…'},{k:'subCat',l:'Afficher les abonnements de la catégorie',t:'select',o:[['','— aucun'],...SUB_CATS.map(x=>[x,x])]},{k:'order',l:'Position (1 = en premier)',t:'number'}],{icon:'📁',order:S.appCats.length+1},n=>{R.cat=n.id;},it=>{S.apps=S.apps.filter(a=>a.catId!==it.id);S.appInfos=S.appInfos.filter(a=>a.catId!==it.id);R.cat=null;});}
-function editApp(id,catId,def){seedApps();if(!S.appCats.length){toast('Crée d\'abord une catégorie');return;}
-  edit('apps',id,'raccourci',[{k:'name',l:'Nom',req:1,ph:'Ma banque, Strava…'},{k:'url',l:'Adresse du site OU lien Play Store de l\'appli',req:1,ph:'https://… ou https://play.google.com/store/apps/details?id=…'},{k:'catId',l:'Catégorie',t:'select',o:cats().map(c=>[c.id,(c.icon||'')+' '+c.name])},{k:'icon',l:'Icône perso (emoji, optionnel — sinon logo du site)'},{k:'note',l:'Note (n° client, identifiant… jamais de mot de passe)',t:'textarea'}],Object.assign({catId:catId||R.cat||cats()[0].id},def||{}),null,null,`<div class="s" style="background:var(--card2);padding:10px;border-radius:10px;margin-bottom:4px">📲 <b>Pour une appli installée :</b> ouvre le Play Store → page de l'appli → ⋮ → <b>Partager</b> → <b>Ma Life</b> (ou « Copier » puis colle le lien ici). Le raccourci ouvrira directement l'appli.<br>🌐 <b>Pour un site :</b> copie son adresse depuis Chrome.</div>`);}
-function editInfo(id,catId){edit('appInfos',id,'info',[{k:'label',l:'Libellé',req:1,ph:'Solde compte courant, Livret A, tarif salle…'},{k:'amount',l:'Montant (€, optionnel)',t:'number'},{k:'value',l:'Autre info (texte, optionnel)'},{k:'date',l:'Mis à jour le',t:'date'},{k:'catId',l:'Catégorie',t:'select',o:cats().map(c=>[c.id,(c.icon||'')+' '+c.name])},{k:'order',l:'Position',t:'number'}],{catId:catId||R.cat,date:TODAY(),order:S.appInfos.length+1});}
-
 /* ================= Recherche globale ================= */
 V.search=()=>['Rechercher',`<input id="sq" placeholder="Rechercher partout (produit, projet, personne…)" value="${esc(R.q)}" oninput="R.q=this.value;searchRes()" style="margin-top:0"><div id="sres"></div>`];
 const norm=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -654,8 +576,6 @@ function searchRes(){const el=$('#sres');if(!el)return;const q=norm(R.q).trim();
   S.wish.forEach(x=>hit(x.name,x.notes)&&out.push(['🛍️',x.name,isGiftList(x.listId)?'Idée cadeau':"Envie d'achat",`editWish('${x.id}')`]));
   S.people.forEach(x=>hit(x.name,x.notes)&&out.push(['🎂',x.name,'Anniversaire',`editPerson('${x.id}')`]));
   S.sales.forEach(x=>hit(x.name,x.notes)&&out.push(['🏷️',x.name,'À vendre · '+x.status,`openSale('${x.id}')`]));
-  S.apps.forEach(x=>{const c=S.appCats.find(k=>k.id===x.catId);hit(x.name,x.url,x.note)&&out.push(['📱',x.name,'Appli · '+(c?c.name:''),`openCat('${x.catId}')`]);});
-  S.appInfos.forEach(x=>{const c=S.appCats.find(k=>k.id===x.catId);hit(x.label,x.value)&&out.push(['ℹ️',x.label,(c?c.name:'')+(x.amount!==''&&x.amount!=null?' · '+eur(x.amount):''),`openCat('${x.catId}')`]);});
   S.net.forEach(x=>hit(x.name,x.ip,x.brand,x.notes)&&out.push(['📡',x.name,'Réseau · '+(x.ip||''),`editNet('${x.id}')`]));
   S.events.forEach(x=>hit(x.title,x.notes)&&out.push([x.kind==='tache'?'☑️':'📌',x.title,(x.date?fd(x.date):'sans date'),`editEvent('${x.id}')`]));
   el.innerHTML=out.length?`<div class="card"><div class="list">${out.slice(0,60).map(([i,t,sb,a])=>`<div class="row" onclick="${a}" style="cursor:pointer"><span class="ico">${i}</span><div class="grow"><div class="t ell">${esc(t)}</div><div class="s ell">${esc(sb)}</div></div><span class="s">›</span></div>`).join('')}</div></div>`:'<div class="empty">Aucun résultat</div>';}
@@ -670,7 +590,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.6 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.7 · fonctionne hors ligne</div>`];
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function exportData(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}
   const st=clone(S);delete st._ph;download(new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'}),`malife-sauvegarde-${TODAY()}.json`);
@@ -696,13 +616,7 @@ function exportICS(){const t=TODAY(),ev=[],FQ={semaine:'WEEKLY',mois:'MONTHLY',t
   L.push('END:VCALENDAR');if(!ev.length){toast('Aucune date à exporter');return;}download(new Blob([L.join('\r\n')],{type:'text/calendar'}),'malife-rappels.ics');toast(ev.length+' rappels exportés');}
 
 /* ================= Démarrage ================= */
-function handleShare(){try{const q=new URLSearchParams(location.search);if(!q.has('url')&&!q.has('text')&&!q.has('title'))return;
-  const all=[q.get('url'),q.get('text'),q.get('title')].filter(Boolean).join(' '),m=all.match(/https?:\/\/\S+/);history.replaceState(null,'',location.pathname);if(!m){toast('Aucun lien reçu');return;}
-  let name=(q.get('title')||'').replace(m[0],'').trim()||(q.get('text')||'').replace(m[0],'').replace(/^[\s\-–:]+|[\s\-–:]+$/g,'').trim();
-  const pk=playPkg(m[0]);if(!name&&pk)name=pk.split('.').pop();if(!name){try{name=new URL(m[0]).hostname.replace(/^www\./,'')}catch(e){}}
-  name=name.replace(/ - (Apps on Google Play|Applications sur Google Play)$/i,'').slice(0,40);
-  R.tab='apps';render();editApp(null,null,{name,url:m[0]});}catch(e){}}
-(async()=>{await load();seedApps();render();handleShare();
+(async()=>{await load();['appCats','apps','appInfos'].forEach(k=>delete S[k]);delete S.settings.appsSeeded;save();render();
   if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#modal').classList.contains('hidden')&&!SCAN.on)render();});
 })();
