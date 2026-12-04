@@ -586,7 +586,7 @@ V.settings=()=>['Réglages',`
   <label class="f">Me rappeler d'enregistrer une copie tous les X jours<input inputmode="numeric" value="${esc(S.settings.backupDays)}" onchange="S.settings.backupDays=num(this.value)||7;save()"></label>
   <label class="f">Alertes : prévenir X jours avant une échéance<input inputmode="numeric" value="${esc(S.settings.alertDays)}" onchange="S.settings.alertDays=num(this.value)||7;save()"></label></div>
   <div class="card"><h3>Sauvegarde</h3><div class="s">Tes données sont dans Chrome sur cet appareil. Un nettoyage global de Chrome (« cookies et données des sites ») les efface : garde toujours une copie récente sur Google Drive. Ce fichier sert aussi à passer tes données du téléphone au PC.</div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn p" onclick="saveBackup()">💾 Enregistrer une copie</button><label class="btn">📂 Importer<input type="file" accept=".json,application/json" hidden onchange="importData(this.files[0])"></label></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn p" onclick="saveBackup()">💾 Enregistrer une copie</button><label class="btn">📂 Importer<input type="file" accept=".json,.txt,application/json,text/plain" hidden onchange="importData(this.files[0])"></label></div>
   <div class="s" style="margin-top:8px">${S.settings.lastBackup?'Dernière sauvegarde : '+fdl(S.settings.lastBackup):'Aucune sauvegarde pour l\'instant.'}</div></div>
   <div class="card"><h3>Ajouter des données de Claude</h3><div class="s">Colle ici le bloc de texte que Claude t'a préparé après ta dictée. Rien n'est effacé : les éléments sont ajoutés, ou mis à jour s'ils existent déjà sous le même nom.</div>
   <textarea id="claudeIn" placeholder='{"malife":"ajout", …}' style="min-height:90px;font-family:monospace;font-size:13px"></textarea>
@@ -594,21 +594,22 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.9 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.10 · fonctionne hors ligne</div>`];
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function backupBlob(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}const st=clone(S);delete st._ph;
   return new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'});}
 const backupName=()=>`malife-sauvegarde-${TODAY()}.json`;
 async function saveBackup(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist();}catch(e){}
   const blob=await backupBlob();let canShare=false,file=null;
-  try{file=new File([blob],backupName(),{type:'application/json'});canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){}
+  try{file=new File([blob],backupName().replace('.json','.txt'),{type:'text/plain'});canShare=!!(navigator.canShare&&navigator.canShare({files:[file]}));}catch(e){}
   BK={blob,file};
   openModal(`<h2>💾 Enregistrer mes données</h2><div class="s">Crée une copie de toutes tes données (photos comprises, ${(blob.size/1048576).toFixed(1)} Mo) en dehors de Chrome. En cas de problème : ⚙️ Réglages → Importer.</div>
   <div class="actions col">${canShare?'<button class="btn p" onclick="bkShare()">☁️ Envoyer sur Google Drive (ou par mail)</button>':''}<button class="btn ${canShare?'':'p'}" onclick="bkDownload()">📥 Télécharger dans le téléphone</button><button class="btn" onclick="closeModal()">Annuler</button></div>
   <div class="s" style="margin-top:10px">Conseil : choisis Google Drive, la copie survivra même si tu perds ou changes de téléphone.</div>`);}
 let BK=null;
 function bkDone(){S.settings.lastBackup=TODAY();save();closeModal();render();toast('Données enregistrées ✓');}
-async function bkShare(){try{await navigator.share({files:[BK.file],title:'Sauvegarde Ma Life'});bkDone();}catch(e){if(e&&e.name!=='AbortError')toast('Partage impossible : utilise Télécharger');}}
+async function bkShare(){try{await navigator.share({files:[BK.file]});bkDone();}catch(e){if(e&&e.name==='AbortError')return;
+  openModal(`<h2>Envoi impossible</h2><div class="s">Ton téléphone a refusé l'envoi direct. Plan B, aussi sûr :<br>1. Touche <b>Télécharger</b> ci-dessous.<br>2. Ouvre l'appli <b>Google Drive</b> → bouton <b>＋</b> → <b>Importer</b> → dossier <b>Téléchargements</b> → choisis le fichier <b>malife-sauvegarde</b>.</div><div class="actions col"><button class="btn p" onclick="bkDownload()">📥 Télécharger</button><button class="btn" onclick="closeModal()">Fermer</button></div>`);}}
 function bkDownload(){download(BK.blob,backupName());bkDone();}
 async function exportData(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}
   const st=clone(S);delete st._ph;download(new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'}),`malife-sauvegarde-${TODAY()}.json`);
