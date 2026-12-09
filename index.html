@@ -115,7 +115,7 @@ function openUrl(u){const w=window.open(u,'_blank','noopener');if(!w)location.hr
 function openClaude(prompt){copy(prompt);toast('Question copiée — colle-la dans Claude si besoin');openUrl('https://claude.ai/new?q='+encodeURIComponent(prompt));}
 
 function addPeriod(s,p,k=1){const d=parse(s),day=d.getDate();
-  if(p==='semaine'){d.setDate(d.getDate()+7*k);return iso(d);}
+  if(p==='semaine'||p==='4 semaines'){d.setDate(d.getDate()+(p==='semaine'?7:28)*k);return iso(d);}
   const m={mois:1,trimestre:3,an:12}[p];if(!m)return null;
   d.setDate(1);d.setMonth(d.getMonth()+m*k);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return iso(d);}
 function occ(start,p,from,to){const out=[];if(!start)return out;
@@ -320,10 +320,10 @@ const SUB_CATS=['Téléphone','Box internet','Assurance','Sport','Streaming vid�
 const GROUPS={abos:{icon:'💳',name:'Abonnements',cats:[]},appart:{icon:'🏠',name:'Appart',cats:['Prêt immobilier','Logement'],hint:'prêt et syndic'},impots:{icon:'🏛️',name:'Impôts',cats:['Impôts & cotisations'],hint:'impôts, Urssaf'},credits:{icon:'💶',name:'Crédits',cats:['Prêt / crédit'],hint:'Cofidis, FLOA…'}};
 const groupOf=s=>Object.keys(GROUPS).find(g=>GROUPS[g].cats.includes(s.cat))||'abos';
 const CHARGE_CATS=['Prêt immobilier','Logement','Prêt / crédit','Impôts & cotisations'];const isCharge=s=>CHARGE_CATS.includes(s.cat);
-const FACT={semaine:52/12,mois:1,trimestre:1/3,an:1/12};
+const FACT={semaine:52/12,'4 semaines':13/12,mois:1,trimestre:1/3,an:1/12};
 const monthly=s=>num(s.amount)*(FACT[s.period]||1);
 const subsMonthly=(st,ch=false)=>S.subs.filter(s=>s.status===st&&isCharge(s)===ch).reduce((a,s)=>a+monthly(s),0);
-const SUB_F=[{k:'name',l:'Nom',req:1,ph:'Netflix, Free mobile, MAIF…'},{k:'cat',l:'Catégorie',t:'select',o:SUB_CATS},{k:'amount',l:'Montant (€)',t:'number',req:1},{k:'period',l:'Fréquence',t:'select',o:[['mois','Par mois'],['an','Par an'],['trimestre','Par trimestre'],['semaine','Par semaine']]},
+const SUB_F=[{k:'name',l:'Nom',req:1,ph:'Netflix, Free mobile, MAIF…'},{k:'cat',l:'Catégorie',t:'select',o:SUB_CATS},{k:'amount',l:'Montant (€)',t:'number',req:1},{k:'period',l:'Fréquence',t:'select',o:[['mois','Par mois'],['4 semaines','Toutes les 4 semaines'],['an','Par an'],['trimestre','Par trimestre'],['semaine','Par semaine']]},
   {k:'nextDate',l:'Prochain prélèvement / renouvellement',t:'date'},{k:'trialEnd',l:"Fin de période d'essai (si essai)",t:'date'},{k:'engageEnd',l:"Fin d'engagement (si engagement)",t:'date'},
   {k:'status',l:'Statut',t:'select',o:[['actif','✅ Actif'],['à évaluer','🤔 À évaluer (je teste / j\'hésite)'],['résilié','❌ Résilié']]},{k:'alertDays',l:'Me prévenir X jours avant (vide = réglage général)',t:'number'},{k:'link',l:'Lien espace client',ph:'https://…'},{k:'notes',l:'Notes (offre, conditions de résiliation, identifiant…)',t:'textarea'}];
 function editSub(id,cat){edit('subs',id,cat&&CHARGE_CATS.includes(cat)?'prélèvement':'abonnement',SUB_F,{status:'actif',period:'mois',cat:cat||'Streaming vidéo'});}
@@ -664,7 +664,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.14 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.15 · fonctionne hors ligne</div>`];
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function backupBlob(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}const st=clone(S);delete st._ph;
   return new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'});}
@@ -715,7 +715,7 @@ async function importData(file){if(!file)return;try{const j=JSON.parse(await fil
   catch(e){toast('Fichier de sauvegarde invalide');}}
 async function doImport(){const j=IMP;IMP=null;S=merge(j.state);if(!db)S._ph=j.photos||{};else{for(const[k,v]of Object.entries(j.photos||{}))await putPhoto(k,v);}closeModal();save();render();toast('Données importées ✓');}
 async function resetAll(){S=clone(DEFAULT);if(db){try{await tx('photos','readwrite',o=>o.clear());}catch(e){}}save();R.tab='home';render();toast('Tout a été effacé');}
-function exportICS(){const t=TODAY(),ev=[],FQ={semaine:'WEEKLY',mois:'MONTHLY',trimestre:'MONTHLY;INTERVAL=3',an:'YEARLY'};
+function exportICS(){const t=TODAY(),ev=[],FQ={semaine:'WEEKLY','4 semaines':'WEEKLY;INTERVAL=4',mois:'MONTHLY',trimestre:'MONTHLY;INTERVAL=3',an:'YEARLY'};
   const add=(key,d,title,desc,rr,alarm='-P1D')=>{if(d)ev.push({key,d,title,desc,rr,alarm});};
   S.subs.filter(s=>s.status!=='résilié').forEach(s=>{add('sub-'+s.id,nextOcc(s.nextDate,s.period),`💳 ${s.name} (${eur(s.amount)})`,'Renouvellement abonnement',FQ[s.period],'-P3D');
     if(s.trialEnd&&s.trialEnd>=t)add('trial-'+s.id,s.trialEnd,"⏳ Fin d'essai "+s.name,'Résilier avant si pas convaincu',null,'-P3D');
