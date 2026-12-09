@@ -172,7 +172,7 @@ window.addEventListener('popstate',()=>{
   if(R.tab!=='home'){stopScan();R.tab='home';render();}
 });
 function loadPhotos(root){root.querySelectorAll('img[data-ph]').forEach(async im=>{if(!im.dataset.ph)return;const d=await getPhoto(im.dataset.ph);if(d)im.src=d;});}
-function render(){if(S.projects.some(p=>p.type==='voyage'))migrateTrips();
+function render(){GQ={};if(S.projects.some(p=>p.type==='voyage'))migrateTrips();
   $('#nav').innerHTML=NAV.map(([k,i,l,a])=>`<button class="${k==='add'?'add':R.tab===k?'on':''}" onclick="${a}"><span class="i">${i}</span>${l}</button>`).join('');
   const [title,html]=V[R.tab]();$('#title').textContent=title;$('#view').innerHTML=html;
   $('#back').classList.toggle('hidden',R.tab==='home');
@@ -216,24 +216,26 @@ function editPart(pid,key,id,title,fields,defaults={}){const p=getP(pid);p[key]=
 /* ================= Agenda (agrégation) ================= */
 const ageTxt=(p,d)=>{const y=+String(p.birthday).slice(0,4);const a=+d.slice(0,4)-y;return y&&a>0&&a<120?` · ${a} ans`:''};
 function agenda(from,to){const out=[];
-  S.events.forEach(e=>{const once=!e.repeat||e.repeat==='none';occ(e.date,e.repeat,from,to).forEach(d=>out.push({date:d,time:e.time,icon:e.kind==='tache'?'☑️':'📌',title:e.title,sub:e.notes,check:once&&e.kind==='tache',done:once&&e.done,act:`editEvent('${e.id}')`,tog:`togEvent('${e.id}')`,g:gcalUrl(e.title,d,e.time,e.notes,once?'':{semaine:'WEEKLY',mois:'MONTHLY',an:'YEARLY'}[e.repeat])}));});
-  S.projects.forEach(p=>{(p.steps||[]).forEach(s=>{if(s.date&&!s.done&&s.date>=from&&s.date<=to)out.push({date:s.date,icon:'🧩',title:s.title,sub:p.name,check:true,act:`openProj('${p.id}')`,tog:`togStep('${p.id}','${s.id}')`,g:gcalUrl(s.title,s.date,'',p.name)});});
+  S.events.forEach(e=>{const once=!e.repeat||e.repeat==='none';occ(e.date,e.repeat,from,to).forEach(d=>out.push({date:d,time:e.time,icon:e.kind==='tache'?'☑️':'📌',title:e.title,sub:e.notes,check:once&&e.kind==='tache',done:once&&e.done,act:`editEvent('${e.id}')`,tog:`togEvent('${e.id}')`,gx:gFor({title:e.title,date:once?d:e.date,time:e.time,details:e.notes,rrule:once?'':{semaine:'WEEKLY',mois:'MONTHLY',an:'YEARLY'}[e.repeat]},e)}));});
+  S.projects.forEach(p=>{(p.steps||[]).forEach(s=>{if(s.date&&!s.done&&s.date>=from&&s.date<=to)out.push({date:s.date,icon:'🧩',title:s.title,sub:p.name,check:true,act:`openProj('${p.id}')`,tog:`togStep('${p.id}','${s.id}')`,gx:gFor({title:s.title,date:s.date,details:p.name},s)});});
     if(p.deadline&&p.status!=='Terminé'&&p.deadline>=from&&p.deadline<=to)out.push({date:p.deadline,icon:p.type==='voyage'?'✈️':'🏁',title:(p.type==='voyage'?'Départ : ':'Échéance : ')+p.name,act:`openProj('${p.id}')`});});
-  S.trips.filter(t=>t.status!=='Terminé').forEach(t=>{const g=gcalUrl('✈️ '+t.name+(t.dest?' ('+t.dest+')':''),t.start,'',t.notes,'',t.end);
-    if(t.start&&t.start>=from&&t.start<=to)out.push({date:t.start,icon:'✈️',title:'Départ : '+t.name,sub:t.dest,act:`openTrip('${t.id}')`,g});
+  S.trips.filter(t=>t.status!=='Terminé').forEach(t=>{const gx=gFor({title:'✈️ '+t.name+(t.dest?' ('+t.dest+')':''),date:t.start,end:t.end,details:t.notes},t);
+    if(t.start&&t.start>=from&&t.start<=to)out.push({date:t.start,icon:'✈️',title:'Départ : '+t.name,sub:t.dest,act:`openTrip('${t.id}')`,gx});
     if(t.end&&t.end!==t.start&&t.end>=from&&t.end<=to)out.push({date:t.end,icon:'🏠',title:'Retour : '+t.name,sub:t.dest,act:`openTrip('${t.id}')`});
-    (t.prep||[]).forEach(x=>{if(x.date&&!x.done&&x.date>=from&&x.date<=to)out.push({date:x.date,icon:'🧳',title:x.title,sub:t.name,check:true,act:`openTrip('${t.id}')`,tog:`togTripItem('${t.id}','prep','${x.id}')`,g:gcalUrl(x.title,x.date,'',t.name)});});});
+    (t.prep||[]).forEach(x=>{if(x.date&&!x.done&&x.date>=from&&x.date<=to)out.push({date:x.date,icon:'🧳',title:x.title,sub:t.name,check:true,act:`openTrip('${t.id}')`,tog:`togTripItem('${t.id}','prep','${x.id}')`,gx:gFor({title:x.title,date:x.date,details:t.name},x)});});});
   S.subs.filter(s=>s.status!=='résilié').forEach(s=>{
     occ(s.nextDate,s.period,from,to).forEach(d=>out.push({kind:'sub',date:d,icon:'💳',title:'Renouvellement '+s.name,sub:eur(s.amount),act:`editSub('${s.id}')`}));
     if(s.trialEnd&&s.trialEnd>=from&&s.trialEnd<=to)out.push({kind:'sub',date:s.trialEnd,icon:'⏳',title:"Fin d'essai "+s.name,sub:'Résilier avant si pas convaincu',act:`editSub('${s.id}')`});
     if(s.engageEnd&&s.engageEnd>=from&&s.engageEnd<=to)out.push({kind:'sub',date:s.engageEnd,icon:'🔓',title:"Fin d'engagement "+s.name,sub:'Bon moment pour renégocier',act:`editSub('${s.id}')`});});
-  S.people.forEach(p=>occ(p.birthday,'an',from,to).forEach(d=>out.push({date:d,icon:'🎂',title:'Anniversaire '+p.name,sub:ageTxt(p,d).replace(' · ',''),act:`editPerson('${p.id}')`,g:gcalUrl('🎂 Anniversaire '+p.name,d,'',p.notes,'YEARLY')})));
+  S.people.forEach(p=>occ(p.birthday,'an',from,to).forEach(d=>out.push({date:d,icon:'🎂',title:'Anniversaire '+p.name,sub:ageTxt(p,d).replace(' · ',''),act:`editPerson('${p.id}')`,gx:gFor({title:'🎂 Anniversaire '+p.name,date:p.birthday||d,details:p.notes,rrule:'YEARLY'},p)})));
+  out.push(...gItems(from,to));
   return out.sort((a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99')));}
 function overdue(){const t=TODAY(),out=[];
   S.events.forEach(e=>{if(e.kind==='tache'&&(!e.repeat||e.repeat==='none')&&!e.done&&e.date&&e.date<t)out.push({date:e.date,icon:'☑️',title:e.title,sub:'prévu '+rel(diff(e.date)),check:true,act:`editEvent('${e.id}')`,tog:`togEvent('${e.id}')`});});
   S.projects.forEach(p=>(p.steps||[]).forEach(s=>{if(s.date&&!s.done&&s.date<t)out.push({date:s.date,icon:'🧩',title:s.title,sub:p.name+' · prévu '+rel(diff(s.date)),check:true,act:`openProj('${p.id}')`,tog:`togStep('${p.id}','${s.id}')`});}));
   return out;}
-function agRow(x,showDate,withG){return `<div class="row ${x.done?'done':''}">${x.check?`<input type="checkbox" ${x.done?'checked':''} onclick="${x.tog}">`:`<span class="ico">${x.icon}</span>`}<div class="grow" onclick="${x.act}"><div class="t ell">${esc(x.title)}</div><div class="s ell">${[showDate?fd(x.date):'',x.time?esc(x.time):'',esc(x.sub||'')].filter(Boolean).join(' · ')}</div></div>${withG&&x.g?`<a class="ib" style="display:flex;align-items:center;justify-content:center;text-decoration:none;font-size:13px;font-weight:700;color:var(--ac)" href="${esc(x.g)}" target="_blank" rel="noopener" title="Ajouter à Google Agenda">G+</a>`:''}</div>`;}
+function agRow(x,showDate,withG){return `<div class="row ${x.done?'done':''}">${x.check?`<input type="checkbox" ${x.done?'checked':''} onclick="${x.tog}">`:`<span class="ico">${x.icon}</span>`}<div class="grow" onclick="${x.act}"><div class="t ell">${esc(x.title)}</div><div class="s ell">${[showDate?fd(x.date):'',x.time?esc(x.time):'',esc(x.sub||'')].filter(Boolean).join(' · ')}</div></div>${withG?gBtn(x.gx):''}</div>`;}
+function gFor(x,obj){if(!x.date)return null;return {...x,url:gcalUrl(x.title,x.date,x.time,x.details,x.rrule,x.end),synced:!!(obj&&obj.gId),ref:obj?()=>obj:null};}
 function gcalUrl(title,date,time,details,rrule,end){if(!date)return '';const d=date.replace(/-/g,'');let dates;
   if(time){const[h,m]=time.split(':').map(Number);const st=d+'T'+pad(h)+pad(m)+'00',e=new Date(2000,0,1,h+1,m);dates=st+'/'+d+'T'+pad(e.getHours())+pad(e.getMinutes())+'00';if(h===23)dates=st+'/'+d+'T235900';}
   else dates=d+'/'+addDays(end&&end>date?end:date,1).replace(/-/g,'');
@@ -306,7 +308,8 @@ function quickAdd(){openModal(`<h2>Ajouter</h2><div class="actions col">
 /* ================= Événements / tâches ================= */
 const EV_F=[{k:'kind',l:'Type',t:'select',o:[['tache','☑️ Tâche (à cocher)'],['rdv','📌 Rendez-vous / événement']]},{k:'title',l:'Titre',req:1},{k:'date',l:'Date (vide = sans date)',t:'date'},{k:'time',l:'Heure (optionnel)',t:'time'},{k:'repeat',l:'Répétition',t:'select',o:[['none','Aucune'],['semaine','Chaque semaine'],['mois','Chaque mois'],['an','Chaque année']]},{k:'notes',l:'Notes',t:'textarea'}];
 function editEvent(id,date,kind){const e=id?S.events.find(x=>x.id===id):null;
-  edit('events',id,kind==='rdv'?'rendez-vous':'tâche',EV_F,{kind:kind||'tache',date:date==null?TODAY():date,repeat:'none',done:false},null,null,e&&e.date?`<a class="btn" style="display:block;text-decoration:none;margin-bottom:4px" href="${esc(gcalUrl(e.title,e.date,e.time,e.notes,(!e.repeat||e.repeat==='none')?'':{semaine:'WEEKLY',mois:'MONTHLY',an:'YEARLY'}[e.repeat]))}" target="_blank" rel="noopener">📅 Ajouter à Google Agenda</a>`:'');}
+  const F=gConfigured()&&!id?[...EV_F,{k:'toG',l:'Ajouter aussi dans Google Agenda',t:'check'}]:EV_F;
+  edit('events',id,kind==='rdv'?'rendez-vous':'tâche',F,{kind:kind||'tache',date:date==null?TODAY():date,repeat:'none',done:false,toG:kind==='rdv'},n=>{if(n.toG&&n.date){const once=!n.repeat||n.repeat==='none';gInsert({title:n.title,date:n.date,time:n.time,details:n.notes,rrule:once?'':{semaine:'WEEKLY',mois:'MONTHLY',an:'YEARLY'}[n.repeat]}).then(gid=>{n.gId=gid;save();toast('Ajouté aussi à Google Agenda ✓');gSync(true);}).catch(err=>toast('Google Agenda : '+err.message));}delete n.toG;},null,e&&e.date&&!e.gId?`<a class="btn" style="display:block;text-decoration:none;margin-bottom:4px" href="${esc(gcalUrl(e.title,e.date,e.time,e.notes,(!e.repeat||e.repeat==='none')?'':{semaine:'WEEKLY',mois:'MONTHLY',an:'YEARLY'}[e.repeat]))}" target="_blank" rel="noopener">📅 Ajouter à Google Agenda</a>`:'');}
 V.taches=()=>{const t=TODAY(),ts=S.events.filter(e=>e.kind==='tache'&&(!e.repeat||e.repeat==='none'));
   const open=ts.filter(e=>!e.done).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999')),done=ts.filter(e=>e.done);
   const steps=[];S.projects.filter(p=>p.status!=='Terminé').forEach(p=>(p.steps||[]).forEach(s=>{if(!s.done&&s.date)steps.push({p,s});}));steps.sort((a,b)=>a.s.date.localeCompare(b.s.date));
@@ -324,13 +327,15 @@ V.agenda=()=>{if(!R.agM)R.agM=TODAY().slice(0,8)+'01';if(!R.agD)R.agD=TODAY();
   const days=[];for(let i=0;i<42;i++){const d=new Date(start);d.setDate(start.getDate()+i);days.push(iso(d));}
   if(days[35].slice(5,7)!==pad(m+1))days.length=35;
   const by=groupBy(agenda(days[0],days[days.length-1]).map(x=>({...x,k:x.date})),'k'),t=TODAY(),sel=by[R.agD]||[],nx=agenda(t,addDays(t,30));
-  return ['Agenda',`<div style="display:flex;gap:8px;margin-bottom:2px"><a class="btn" style="flex:1;text-decoration:none" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">📅 Ouvrir Google Agenda</a></div>
+  if(gConfigured()&&gOk()&&(!S.gcache||Date.now()-S.gcache.at>10*60000))setTimeout(()=>gSync(true),50);
+  return ['Agenda',`<div style="display:flex;gap:8px;margin-bottom:2px">${gConfigured()?`<button class="btn p" style="flex:1" onclick="gSync()">🔄 Synchroniser Google</button>`:`<button class="btn" style="flex:1" onclick="openSettings()">🔗 Connecter Google Agenda</button>`}<a class="btn" style="text-decoration:none" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">📅 Ouvrir</a></div>
+  ${gConfigured()?`<div class="s" style="margin:4px 2px">${S.gcache?'Dernière synchro : '+new Date(S.gcache.at).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' · 🗓️ = événement Google':'Pas encore synchronisé : touche « Synchroniser Google ».'}</div>`:''}
   <div class="card"><h3><button class="ib" onclick="agMove(-1)">‹</button><span class="sp" style="text-align:center;color:var(--tx);font-size:15px">${first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}</span><button class="ib" onclick="agMove(1)">›</button></h3>
   <div class="cal">${['L','M','M','J','V','S','D'].map(h=>`<div class="h">${h}</div>`).join('')}${days.map(d=>{const n=(by[d]||[]).length;return `<div class="d ${d.slice(5,7)!==pad(m+1)?'o':''} ${d===t?'t':''} ${d===R.agD?'sel':''}" onclick="R.agD='${d}';render()">${+d.slice(8)}<div class="dots">${'<i></i>'.repeat(Math.min(n,3))}</div></div>`}).join('')}</div>
   <div style="text-align:center;margin-top:8px"><button class="btn sm" onclick="R.agM=null;R.agD=null;render()">Aujourd'hui</button></div></div>
   <div class="card"><h3><span style="text-transform:capitalize">${fd(R.agD,{weekday:'long',day:'numeric',month:'long'})}</span><span class="sp"></span><button class="btn sm" onclick="editEvent(null,R.agD,'rdv')">+ Ajouter</button></h3><div class="list">${sel.length?sel.map(x=>agRow(x,false,true)).join(''):'<div class="empty">Rien ce jour-là</div>'}</div></div>
   <div class="card"><h3>30 prochains jours</h3><div class="list">${nx.length?nx.map(x=>agRow(x,true,true)).join(''):'<div class="empty">Rien de prévu</div>'}</div></div>
-  <div class="s" style="margin:4px 2px">G+ ajoute l'élément à ton Google Agenda (l'appli Agenda s'ouvre, tu valides). Les anniversaires y sont créés chaque année.</div>`];};
+  <div class="s" style="margin:4px 2px">${gConfigured()?'G+ envoie l\'élément directement dans ton Google Agenda (✓ = déjà envoyé).':'G+ ouvre Google Agenda avec l\'événement prérempli : tu valides.'} Les anniversaires y sont créés chaque année.</div>`];};
 function agMove(k){const d=parse(R.agM);d.setMonth(d.getMonth()+k);R.agM=iso(d);render();}
 
 /* ================= Abonnements ================= */
@@ -550,6 +555,42 @@ async function addPhotos(id,files,k='p'){const p=objOf(k,id);p.photos=p.photos||
   for(const f of files){try{const d=await compress(f),pid=uid();await putPhoto(pid,d);p.photos.push(pid);}catch(e){toast('Photo illisible');}}save();render();}
 async function viewPhoto(id,ph,k='p'){const d=await getPhoto(ph);openModal(`<img src="${d||''}" style="width:100%;border-radius:12px"><div class="actions"><button class="btn d" onclick="confirmBtn(this,()=>rmPhoto('${id}','${ph}','${k}'))">Supprimer</button><button class="btn p" onclick="closeModal()">Fermer</button></div>`);}
 function rmPhoto(id,ph,k='p'){const p=objOf(k,id);p.photos=p.photos.filter(x=>x!==ph);delPhoto(ph);closeModal();save();render();}
+
+/* ================= Google Agenda (synchro) ================= */
+const GSCOPE='https://www.googleapis.com/auth/calendar.events';
+let GTOK=null,GCLIENT=null,GWAIT=null,GQ={};
+try{const t=JSON.parse(localStorage.getItem('malife_gtok')||'null');if(t&&t.exp>Date.now())GTOK=t;}catch(e){}
+const gOk=()=>!!(GTOK&&GTOK.exp>Date.now()+60000);
+const gConfigured=()=>!!S.settings.gClientId;
+function loadGis(){if(window.google&&google.accounts&&google.accounts.oauth2)return Promise.resolve();
+  return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://accounts.google.com/gsi/client';sc.onload=()=>res();sc.onerror=()=>rej();document.head.appendChild(sc);});}
+async function gToken(force){if(gOk()&&!force)return GTOK.token;if(!gConfigured())throw new Error('noclient');await loadGis();
+  if(!GCLIENT||GCLIENT._id!==S.settings.gClientId){GCLIENT=google.accounts.oauth2.initTokenClient({client_id:S.settings.gClientId,scope:GSCOPE,callback:r=>{const w=GWAIT;GWAIT=null;if(r&&r.access_token){GTOK={token:r.access_token,exp:Date.now()+(r.expires_in||3600)*1000};try{localStorage.setItem('malife_gtok',JSON.stringify(GTOK))}catch(e){}S.settings.gConnected=true;save();w&&w.res(GTOK.token);}else w&&w.rej(new Error(r&&r.error||'refus'));},error_callback:e=>{const w=GWAIT;GWAIT=null;w&&w.rej(new Error(e&&e.type||'popup'));}});GCLIENT._id=S.settings.gClientId;}
+  return new Promise((res,rej)=>{GWAIT={res,rej};GCLIENT.requestAccessToken({prompt:S.settings.gConnected?'':'consent'});});}
+async function gApi(path,opt={}){const tok=await gToken();const r=await fetch('https://www.googleapis.com/calendar/v3/'+path,{...opt,headers:{Authorization:'Bearer '+tok,'Content-Type':'application/json',...(opt.headers||{})}});
+  if(r.status===401){GTOK=null;throw new Error('expiré');}if(!r.ok)throw new Error('Google '+r.status);return r.status===204?null:r.json();}
+async function gSync(quiet){if(!gConfigured()){if(!quiet)openSettings();return;}if(!navigator.onLine){if(!quiet)toast('Pas de réseau');return;}
+  try{const from=addDays(TODAY(),-31),to=addDays(TODAY(),180);
+    const j=await gApi(`calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=500&timeMin=${from}T00:00:00Z&timeMax=${to}T23:59:59Z`);
+    S.gcache={at:Date.now(),items:(j.items||[]).filter(e=>e.status!=='cancelled').map(e=>({id:e.id,title:e.summary||'(sans titre)',date:(e.start.date||e.start.dateTime||'').slice(0,10),time:e.start.dateTime?e.start.dateTime.slice(11,16):'',end:e.end&&e.end.date?addDays(e.end.date,-1):(e.end&&e.end.dateTime||'').slice(0,10),loc:e.location||'',link:e.htmlLink||''}))};
+    save();render();if(!quiet)toast(`Google Agenda synchronisé ✓ (${S.gcache.items.length} événements)`);}
+  catch(e){if(!quiet)toast(e.message==='noclient'?'Configure d\'abord la synchro dans les Réglages':'Synchro impossible : '+e.message);}}
+function openG(id){const e=(S.gcache&&S.gcache.items||[]).find(x=>x.id===id);if(e&&e.link)openUrl(e.link);}
+function gEventBody(x){const b={summary:x.title,description:(x.details?x.details+'\n\n':'')+'Ajouté depuis Ma Life'};
+  if(x.time){const[h,m]=x.time.split(':').map(Number),e=new Date(2000,0,1,h+1,m),eh=h===23?'23:59':pad(e.getHours())+':'+pad(e.getMinutes());b.start={dateTime:`${x.date}T${x.time}:00`,timeZone:'Europe/Paris'};b.end={dateTime:`${x.date}T${eh}:00`,timeZone:'Europe/Paris'};}
+  else{b.start={date:x.date};b.end={date:addDays(x.end&&x.end>x.date?x.end:x.date,1)};}
+  if(x.rrule)b.recurrence=['RRULE:FREQ='+x.rrule];return b;}
+async function gInsert(x){const r=await gApi('calendars/primary/events',{method:'POST',body:JSON.stringify(gEventBody(x))});return r&&r.id;}
+async function gPush(k){const x=GQ[k];if(!x)return;
+  if(!gConfigured()){openUrl(x.url);return;}
+  try{toast('Envoi vers Google Agenda…');const id=await gInsert(x);if(x.ref){const o=x.ref();if(o){o.gId=id;save();}}toast('Ajouté à Google Agenda ✓');gSync(true);}
+  catch(e){toast('Envoi direct impossible ('+e.message+') : ouverture de Google Agenda');openUrl(x.url);}}
+function gBtn(x){if(!x||!x.url)return '';if(x.synced)return `<span class="ib" style="display:flex;align-items:center;justify-content:center;color:var(--ok);font-size:13px" title="Déjà dans Google Agenda">✓</span>`;
+  const k='g'+Object.keys(GQ).length;GQ[k]=x;return `<button class="ib" style="font-size:13px;font-weight:700;color:var(--ac)" title="Ajouter à Google Agenda" onclick="event.stopPropagation();gPush('${k}')">G+</button>`;}
+function gItems(from,to){const c=S.gcache;if(!c||!c.items)return [];const mine=new Set();
+  [S.events,S.people,S.trips].forEach(a=>(a||[]).forEach(o=>o.gId&&mine.add(o.gId)));S.projects.forEach(p=>(p.steps||[]).forEach(o=>o.gId&&mine.add(o.gId)));S.trips.forEach(t=>(t.prep||[]).forEach(o=>o.gId&&mine.add(o.gId)));
+  const out=[];c.items.forEach(e=>{if(mine.has(e.id)||mine.has((e.id||'').split('_')[0]))return;let d=e.date,i=0;const last=e.end&&e.end>e.date?e.end:e.date;
+    while(d<=last&&i<31){if(d>=from&&d<=to)out.push({date:d,time:d===e.date?e.time:'',icon:'🗓️',title:e.title,sub:[e.loc,'Google Agenda'].filter(Boolean).join(' · '),act:`openG('${e.id}')`,google:1});d=addDays(d,1);i++;}});return out;}
 
 /* ================= Voyages ================= */
 const TSTATUS=['Idée','En préparation','Réservé','En cours','Terminé'];
@@ -776,10 +817,20 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Ajouter des données de Claude</h3><div class="s">Colle ici le bloc de texte que Claude t'a préparé après ta dictée. Rien n'est effacé : les éléments sont ajoutés, ou mis à jour s'ils existent déjà sous le même nom.</div>
   <textarea id="claudeIn" placeholder='{"malife":"ajout", …}' style="min-height:90px;font-family:monospace;font-size:13px"></textarea>
   <div style="display:flex;gap:8px;margin-top:8px"><button class="btn" onclick="pasteClaude()">📋 Coller</button><button class="btn p" style="flex:1" onclick="previewAdd()">Vérifier et ajouter</button></div></div>
+  <div class="card"><h3>Synchro Google Agenda</h3>
+  ${gConfigured()?`<div class="s">${gOk()?'✅ Connecté':'Identifiant enregistré. La connexion se fait à la première synchro (fenêtre Google).'}${S.gcache?' · '+S.gcache.items.length+' événements en mémoire':''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn p" onclick="gConnect()">🔗 ${gOk()?'Synchroniser maintenant':'Se connecter à Google'}</button><button class="btn d" data-l="Déconnecter" onclick="confirmBtn(this,gDisconnect)">Déconnecter</button></div>`
+  :`<div class="s">Pour voir tes rendez-vous Google dans Ma Life et y envoyer les tiens directement, colle ici l'identifiant client créé dans Google Cloud (je t'explique la marche à suivre dans la conversation).</div>`}
+  <label class="f">Identifiant client OAuth<input id="gcid" value="${esc(S.settings.gClientId||'')}" placeholder="xxxxxxxx.apps.googleusercontent.com" autocomplete="off"></label>
+  <div class="s" style="margin-top:6px">Origine à autoriser dans Google Cloud : <b>${esc(location.origin)}</b></div>
+  <button class="btn" style="margin-top:8px" onclick="gSaveId()">Enregistrer l'identifiant</button></div>
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.16 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.17 · fonctionne hors ligne</div>`];
+function gSaveId(){const v=$('#gcid').value.trim();if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){toast('Identifiant invalide : il finit par .apps.googleusercontent.com');return;}S.settings.gClientId=v;S.settings.gConnected=false;GTOK=null;GCLIENT=null;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast(v?'Identifiant enregistré ✓':'Synchro désactivée');}
+async function gConnect(){try{await gToken(!gOk());await gSync();}catch(e){toast(e.message==='popup_closed'?'Connexion annulée':'Connexion impossible : '+e.message);}}
+function gDisconnect(){try{if(GTOK&&window.google)google.accounts.oauth2.revoke(GTOK.token,()=>{});}catch(e){}GTOK=null;S.settings.gConnected=false;delete S.gcache;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast('Google Agenda déconnecté');}
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function backupBlob(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}const st=clone(S);delete st._ph;
   return new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'});}
