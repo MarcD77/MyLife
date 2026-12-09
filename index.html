@@ -124,7 +124,7 @@ function occ(start,p,from,to){const out=[];if(!start)return out;
 function nextOcc(start,p){const t=TODAY();return occ(start,p||'none',t,addDays(t,800))[0]||null;}
 
 /* ================= Données ================= */
-const DEFAULT={v:1,subs:[],stock:[],shop:[],checked:{},lists:[],wish:[],people:[],events:[],projects:[],sales:[],net:[],settings:{name:'Marc',alertDays:7,lastBackup:null,lastReview:null,backupDays:7}};
+const DEFAULT={v:1,subs:[],stock:[],shop:[],checked:{},lists:[],wish:[],people:[],events:[],projects:[],sales:[],net:[],journal:[],settings:{name:'Marc',alertDays:7,lastBackup:null,lastReview:null,backupDays:7}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 let S=clone(DEFAULT),db=null;
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('malife',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('photos');};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
@@ -145,12 +145,12 @@ async function getPhoto(id){try{return db?await idbGet('photos',id):(S._ph||{})[
 async function delPhoto(id){try{if(db)await idbDel('photos',id);else if(S._ph)delete S._ph[id];}catch(e){}}
 
 /* ================= Navigation ================= */
-const R={subG:null,cat:null,appEdit:false,homeSubs:false,tab:'home',proj:null,sale:null,saleF:'cours',q:'',subF:'actif',projF:'tous',list:null,agM:null,agD:null};
+const R={jOpen:false,jEdit:null,subG:null,cat:null,appEdit:false,homeSubs:false,tab:'home',proj:null,sale:null,saleF:'cours',q:'',subF:'actif',projF:'tous',list:null,agM:null,agD:null};
 const NAV=[['home','🏠','Accueil',"go('home')"],['search','🔍','Chercher',"go('search')"],['add','＋','Ajouter','quickAdd()'],['scan','📷','Scanner',"go('scan')"],['settings','⚙️','Réglages',"go('settings')"]];
 const V={};
 let ignorePop=false;
 function pushNav(){try{history.pushState({n:1},'')}catch(e){}}
-function go(t){stopScan();if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();R.tab=t;R.proj=null;R.sale=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
+function go(t){stopScan();if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();if(t!=='journal')R.jOpen=false;R.tab=t;R.proj=null;R.sale=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
 function goBack(){if(R.proj){R.proj=null;render();}else if(R.sale){R.sale=null;render();}else if(R.cat){R.cat=null;R.appEdit=false;render();}else if(R.tab==='subs'){R.tab='budget';R.subG=null;render();}else go('home');window.scrollTo(0,0);}
 function goProj(f){R.projF=f;go('projets');}
 function openSale(id){stopScan();R.tab='ventes';R.sale=id;pushNav();render();window.scrollTo(0,0);}
@@ -172,6 +172,7 @@ function render(){
   $('#back').classList.toggle('hidden',R.tab==='home');
   loadPhotos(document);
   if(R.tab==='settings')storageInfo();
+  if(R.tab==='budget')projBal();
   if(R.tab==='search'){searchRes();const q=$('#sq');if(q&&!R.q)q.focus();}
 }
 let mPushed=false;
@@ -250,7 +251,7 @@ function tilesV(tdN,lateN,sred){const t=TODAY(),wk=agenda(t,addDays(t,7)).length
   ${tile('📅',tdN,'Agenda',`aujourd'hui · ${wk} sur 7 j`,"go('agenda')")}
   ${tile('☑️',openT,'Tâches',lateN?`<span style="color:var(--ko)">${lateN} en retard</span>`:'à faire',"go('taches')",lateN)}
   ${tile('💰',nAct+nCh,'Budget','abos · appart · impôts · crédits',"go('budget')",sred)}
-  ${tile('🛒',shop,'Courses','article'+(shop>1?'s':'')+' à acheter',"go('courses')")}
+  ${tile('🛒',shop,'Courses','article'+(shop>1?'s':'')+' à acheter',"secretTap()")}
   ${tile('📦',S.stock.length,'Chez moi',low?low+' à racheter':'produits suivis',"go('stock')",low)}
   ${tile('🔨',tr.n,'Travaux',tr.sub,"goProj('travaux')")}
   ${tile('✈️',vo.n,'Voyages',vo.sub,"goProj('voyage')")}
@@ -332,7 +333,24 @@ V.budget=()=>{const tot=Object.keys(GROUPS).reduce((a,g)=>a+grpTotal(g),0);
   return ['Budget',`<div class="card"><h3>Prélèvements réguliers</h3><div style="display:flex;gap:16px;flex-wrap:wrap"><div><div style="font-size:24px;font-weight:700">${eur(tot)}</div><div class="s">par mois</div></div><div><div style="font-size:24px;font-weight:700">${eur(tot*12)}</div><div class="s">par an</div></div></div>
   <div style="display:flex;height:10px;border-radius:9px;overflow:hidden;margin-top:12px;background:var(--card2)">${Object.keys(GROUPS).map((g,i)=>`<i style="width:${tot?grpTotal(g)/tot*100:0}%;background:${['var(--ac)','var(--ok)','var(--wa)','var(--ko)'][i]}"></i>`).join('')}</div>
   <div class="s" style="margin-top:6px">${Object.keys(GROUPS).map((g,i)=>`<span style="color:${['var(--ac)','var(--ok)','var(--wa)','var(--ko)'][i]}">●</span> ${GROUPS[g].name} ${tot?Math.round(grpTotal(g)/tot*100):0} %`).join(' &nbsp; ')}</div></div>
-  <div class="catgrid">${Object.entries(GROUPS).map(([g,G])=>`<div class="tile" onclick="openGroup('${g}')" style="min-height:118px"><div class="ti">${G.icon}</div><div class="l" style="margin-top:6px;font-size:14px">${G.name}</div><div class="v" style="margin-top:2px">${eur(grpTotal(g))}</div><div class="sub">par mois · ${grpCount(g)} ligne${grpCount(g)>1?'s':''}</div></div>`).join('')}</div>`];};
+  <div class="catgrid">${Object.entries(GROUPS).map(([g,G])=>`<div class="tile" onclick="openGroup('${g}')" style="min-height:118px"><div class="ti">${G.icon}</div><div class="l" style="margin-top:6px;font-size:14px">${G.name}</div><div class="v" style="margin-top:2px">${eur(grpTotal(g))}</div><div class="sub">par mois · ${grpCount(g)} ligne${grpCount(g)>1?'s':''}</div></div>`).join('')}</div>
+  <div class="card" style="margin-top:12px"><h3>🔮 Prévision de mon compte</h3>
+    <div style="display:flex;gap:8px;align-items:flex-end"><label class="f" style="flex:1;margin:0">Solde actuel (€)<input id="bal" inputmode="decimal" placeholder="ex. 650" value="${esc((S.settings.bal&&S.settings.bal.d===TODAY())?S.settings.bal.v:'')}" oninput="projBal()"></label>
+    <label class="f" style="width:150px;margin:0">Jusqu'au<input id="balTo" type="date" value="${esc(eomIso())}" onchange="projBal()"></label></div>
+    <div id="projRes"></div></div>`];};
+function eomIso(){const d=today();return iso(new Date(d.getFullYear(),d.getMonth()+1,0));}
+function projBal(){const el=$('#projRes');if(!el)return;const raw=$('#bal').value.trim();S.settings.bal={v:raw,d:TODAY()};save();
+  if(raw===''){el.innerHTML='<div class="s" style="margin-top:8px">Tape ce qui te reste sur ton compte : je déduis tous les prélèvements prévus d\'ici la date choisie.</div>';return;}
+  const start=num(raw),from=addDays(TODAY(),1),to=$('#balTo').value||eomIso(),it=[];
+  S.subs.filter(x=>x.status!=='résilié').forEach(x=>occ(x.nextDate,x.period,from,to).forEach(d=>it.push({d,n:x.name,a:num(x.amount)})));
+  it.sort((a,b)=>a.d.localeCompare(b.d)||b.a-a.a);let bal=start,min=start,minD=null,neg=null;
+  it.forEach(x=>{bal-=x.a;x.b=bal;if(bal<min){min=bal;minD=x.d;}if(bal<0&&!neg)neg=x.d;});
+  const tot=start-bal,col=bal<0?'var(--ko)':bal<200?'var(--wa)':'var(--ok)';
+  el.innerHTML=`<div style="margin-top:12px;padding:12px;border-radius:12px;background:var(--card2)"><div class="s">Estimation au ${fd(to,{day:'numeric',month:'long'})}</div><div style="font-size:26px;font-weight:700;color:${col}">${eur(bal)}</div>
+    <div class="s">${it.length} prélèvement${it.length>1?'s':''} à venir : ${eur(tot)}</div>
+    ${neg?`<div style="margin-top:8px;color:var(--ko);font-weight:600">⚠️ Découvert à partir du ${fd(neg,{weekday:'long',day:'numeric',month:'long'})} (au plus bas ${eur(min)} le ${fd(minD,{day:'numeric',month:'short'})})</div>`:bal<200?'<div style="margin-top:8px;color:var(--wa);font-weight:600">Attention, ça devient juste.</div>':''}</div>
+    ${it.length?`<div class="list" style="margin-top:8px">${it.map(x=>`<div class="row"><div class="grow"><div class="t ell">${esc(x.n)}</div><div class="s">${fd(x.d)}</div></div><div style="text-align:right"><div class="t">− ${eur(x.a)}</div><div class="s" style="${x.b<0?'color:var(--ko)':''}">reste ${eur(x.b)}</div></div></div>`).join('')}</div>`:''}
+    <div class="s" style="margin-top:8px">Hors salaire et hors dépenses du quotidien (carte, courses). Les prélèvements d'aujourd'hui sont considérés comme déjà passés.</div>`;}
 function openGroup(g){R.subG=g;R.subF='actif';R.tab='subs';pushNav();render();window.scrollTo(0,0);}
 function groupV(g){const G=GROUPS[g],items=S.subs.filter(s=>groupOf(s)===g).sort((a,b)=>(a.status==='résilié')-(b.status==='résilié')||monthly(b)-monthly(a)),t=grpTotal(g);
   return [G.icon+' '+G.name,`<div class="kpis"><div class="kpi"><div class="v">${eur(t)}</div><div class="l">par mois</div></div><div class="kpi"><div class="v">${eur(t*12)}</div><div class="l">par an</div></div><div class="kpi"><div class="v">${grpCount(g)}</div><div class="l">lignes</div></div></div>
@@ -580,6 +598,38 @@ V.reseau=()=>{const g=groupBy(S.net.map(d=>({...d,k:d.type||'other'})),'k');cons
   ${S.net.length?Object.keys(NET_T).filter(k=>g[k]).map(k=>`<div class="card"><h3>${NET_T[k]}</h3><div class="list">${g[k].map(d=>`<div class="row"><div class="grow" onclick="editNet('${d.id}')"><div class="t ell">${esc(d.name)}</div><div class="s ell">${[d.ip,d.brand,d.login?'id : '+d.login:''].filter(Boolean).map(esc).join(' · ')||'—'}</div></div>${netUrl(d)?`<a class="btn sm" style="text-decoration:none" href="${esc(netUrl(d))}" target="_blank" rel="noopener">Ouvrir ↗</a>`:''}</div>`).join('')}</div></div>`).join(''):'<div class="card empty">Aucun appareil enregistré</div>'}
   <button class="fab" onclick="editNet()">+</button>`];};
 
+/* ================= Journal secret ================= */
+let tapN=0,tapT=null;
+function secretTap(){tapN++;clearTimeout(tapT);if(tapN>=3){tapN=0;go('journal');return;}tapT=setTimeout(()=>{tapN=0;go('courses');},380);}
+async function sha(t){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('malife:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}catch(e){return 'x'+t;}}
+const MOODS=['😀','🙂','😐','😕','😢','😡','😴','💪'];
+V.journal=()=>{const pin=S.settings.jPin;
+  if(pin&&!R.jOpen)return ['🔒',`<div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:34px">🔒</div><div class="s" style="margin:8px 0 14px">Code du journal</div>
+    <input id="jpin" type="password" inputmode="numeric" autocomplete="off" style="max-width:200px;text-align:center;font-size:22px;letter-spacing:6px" onkeydown="if(event.key==='Enter')jUnlock()"><div style="margin-top:12px"><button class="btn p" onclick="jUnlock()">Ouvrir</button></div></div>`];
+  const t=TODAY(),list=[...S.journal].sort((a,b)=>(b.date+b.ts).localeCompare(a.date+a.ts)),g={};
+  list.forEach(e=>{const k=parse(e.date).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});(g[k]=g[k]||[]).push(e);});
+  const ed=R.jEdit?S.journal.find(e=>e.id===R.jEdit):null;
+  return ['📓 Journal',`<div class="card"><h3>${ed?'Modifier l\'entrée':'Nouvelle entrée'}<span class="sp"></span><input id="jdate" type="date" value="${esc(ed?ed.date:t)}" style="width:150px;margin:0;font-size:13px;text-transform:none"></h3>
+    <div class="chips" style="flex-wrap:wrap">${MOODS.map(m=>`<button class="chip ${(ed?ed.mood:R.jMood)===m?'on':''}" onclick="jMood('${m}')">${m}</button>`).join('')}</div>
+    <textarea id="jtxt" placeholder="Ce que tu as en tête aujourd'hui…" style="min-height:150px">${esc(ed?ed.text:(R.jDraft||''))}</textarea>
+    <div class="actions">${ed?`<button class="btn d" data-l="Supprimer" onclick="confirmBtn(this,jDel)">Supprimer</button><button class="btn" onclick="R.jEdit=null;render()">Annuler</button>`:''}<button class="btn p" onclick="jSave()">Enregistrer</button></div></div>
+  ${list.length?Object.entries(g).map(([k,es])=>`<div class="sec" style="text-transform:capitalize">${k}</div>${es.map(e=>`<div class="card" onclick="R.jEdit='${e.id}';R.jMood=null;render();scrollTo(0,0)" style="cursor:pointer"><div class="s">${e.mood?e.mood+' · ':''}<span style="text-transform:capitalize">${fd(e.date,{weekday:'long',day:'numeric',month:'long'})}</span></div><div class="pre" style="margin-top:6px">${esc(e.text)}</div></div>`).join('')}`).join(''):'<div class="card empty">Ton journal est vide. Il n\'apparaît nulle part ailleurs dans l\'appli.</div>'}
+  <div style="text-align:center;margin:18px 0"><button class="btn sm" onclick="jPinSetup()">🔒 ${pin?'Changer ou retirer le code':'Protéger par un code'}</button></div>`];};
+function jMood(m){const ed=R.jEdit?S.journal.find(e=>e.id===R.jEdit):null;R.jDraft=$('#jtxt').value;if(ed){ed.mood=ed.mood===m?'':m;save();}else R.jMood=R.jMood===m?null:m;render();}
+function jSave(){const txt=$('#jtxt').value.trim(),d=$('#jdate').value||TODAY();if(!txt){toast('Écris quelque chose d\'abord');return;}
+  const ed=R.jEdit?S.journal.find(e=>e.id===R.jEdit):null;
+  if(ed){ed.text=txt;ed.date=d;}else S.journal.push({id:uid(),date:d,ts:new Date().toISOString(),mood:R.jMood||'',text:txt});
+  R.jEdit=null;R.jMood=null;R.jDraft='';save();render();toast('Enregistré ✓');}
+function jDel(){S.journal=S.journal.filter(e=>e.id!==R.jEdit);R.jEdit=null;save();render();}
+async function jUnlock(){const v=$('#jpin').value;if(await sha(v)===S.settings.jPin){R.jOpen=true;render();}else{toast('Code incorrect');$('#jpin').value='';}}
+function jPinSetup(){openModal(`<h2>🔒 Code du journal</h2><div class="s">Le code bloque l'ouverture du journal dans l'appli. Note-le bien : si tu l'oublies, il faudra me demander de l'aide pour le retirer à partir de ta sauvegarde. Le code protège l'écran, pas les fichiers de sauvegarde, où les textes restent lisibles.</div>
+  <label class="f">Nouveau code (4 chiffres ou plus)<input id="np1" type="password" inputmode="numeric" autocomplete="off"></label><label class="f">Confirme le code<input id="np2" type="password" inputmode="numeric" autocomplete="off"></label>
+  <div class="actions">${S.settings.jPin?'<button class="btn d" onclick="jPinSave(true)">Retirer le code</button>':''}<button class="btn" onclick="closeModal()">Annuler</button><button class="btn p" onclick="jPinSave()">Valider</button></div>`);}
+async function jPinSave(remove){if(remove){delete S.settings.jPin;save();closeModal();render();toast('Code retiré');return;}
+  const a=$('#np1').value,b=$('#np2').value;if(a.length<4){toast('4 caractères minimum');return;}if(a!==b){toast('Les deux codes sont différents');return;}
+  S.settings.jPin=await sha(a);R.jOpen=true;save();closeModal();render();toast('Code enregistré ✓');}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&R.tab==='journal'&&S.settings.jPin){R.jOpen=false;}});
+
 /* ================= Recherche globale ================= */
 V.search=()=>['Rechercher',`<input id="sq" placeholder="Rechercher partout (produit, projet, personne…)" value="${esc(R.q)}" oninput="R.q=this.value;searchRes()" style="margin-top:0"><div id="sres"></div>`];
 const norm=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -614,7 +664,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.12 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.14 · fonctionne hors ligne</div>`];
 async function storageInfo(){const el=$('#stInfo');if(!el)return;try{const e=await navigator.storage.estimate(),p=navigator.storage.persisted?await navigator.storage.persisted():false;el.textContent=`${(e.usage/1048576).toFixed(1)} Mo utilisés. ${p?'Stockage protégé ✓ (le navigateur ne l\'effacera pas tout seul).':'Stockage non protégé : installe l\'appli sur l\'écran d\'accueil pour le sécuriser, et garde des sauvegardes.'}`;}catch(e){el.textContent=db?'Base locale active.':'Mode de secours (stockage limité).';}}
 async function backupBlob(){let photos={};try{photos=db?await idbAll('photos'):(S._ph||{});}catch(e){}const st=clone(S);delete st._ph;
   return new Blob([JSON.stringify({app:'malife',version:1,date:new Date().toISOString(),state:st,photos})],{type:'application/json'});}
