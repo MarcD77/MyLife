@@ -131,7 +131,7 @@ function occ(start,p,from,to){const out=[];if(!start)return out;
 function nextOcc(start,p){const t=TODAY();return occ(start,p||'none',t,addDays(t,800))[0]||null;}
 
 /* ================= Données ================= */
-const DEFAULT={v:1,subs:[],stock:[],shop:[],checked:{},lists:[],wish:[],people:[],events:[],projects:[],trips:[],sales:[],net:[],journal:[],settings:{name:'Marc',alertDays:7,lastBackup:null,lastReview:null,backupDays:7}};
+const DEFAULT={v:1,subs:[],stock:[],shop:[],checked:{},lists:[],wish:[],people:[],events:[],projects:[],trips:[],sales:[],net:[],journal:[],memos:[],settings:{name:'Marc',alertDays:7,lastBackup:null,lastReview:null,backupDays:7}};
 const clone=o=>JSON.parse(JSON.stringify(o));
 let S=clone(DEFAULT),db=null;
 function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('malife',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('photos');};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
@@ -152,12 +152,12 @@ async function getPhoto(id){try{return db?await idbGet('photos',id):(S._ph||{})[
 async function delPhoto(id){try{if(db)await idbDel('photos',id);else if(S._ph)delete S._ph[id];}catch(e){}}
 
 /* ================= Navigation ================= */
-const R={trip:null,tripTab:'itin',tripF:'tous',jOpen:false,jEdit:null,subG:null,cat:null,appEdit:false,homeSubs:false,tab:'home',proj:null,sale:null,saleF:'cours',q:'',subF:'actif',projF:'tous',list:null,agM:null,agD:null};
+const R={mOpen:false,mEdit:null,trip:null,tripTab:'itin',tripF:'tous',jOpen:false,jEdit:null,subG:null,cat:null,appEdit:false,homeSubs:false,tab:'home',proj:null,sale:null,saleF:'cours',q:'',subF:'actif',projF:'tous',list:null,agM:null,agD:null};
 const NAV=[['home','🏠','Accueil',"go('home')"],['search','🔍','Chercher',"go('search')"],['add','＋','Ajouter','quickAdd()'],['scan','📷','Scanner',"go('scan')"],['settings','⚙️','Réglages',"go('settings')"]];
 const V={};
 let ignorePop=false;
 function pushNav(){try{history.pushState({n:1},'')}catch(e){}}
-function go(t){stopScan();if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();if(t!=='journal')R.jOpen=false;R.tab=t;R.proj=null;R.sale=null;R.trip=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
+function go(t){stopScan();if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();if(t!=='journal')R.jOpen=false;if(t!=='memos'){R.mOpen=false;recStop(true);}R.tab=t;R.proj=null;R.sale=null;R.trip=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
 function goBack(){if(R.trip){R.trip=null;render();}else if(R.proj){R.proj=null;render();}else if(R.sale){R.sale=null;render();}else if(R.cat){R.cat=null;R.appEdit=false;render();}else if(R.tab==='subs'){R.tab='budget';R.subG=null;render();}else go('home');window.scrollTo(0,0);}
 function goProj(f){R.projF=f;go('projets');}
 function openSale(id){stopScan();R.tab='ventes';R.sale=id;pushNav();render();window.scrollTo(0,0);}
@@ -181,6 +181,7 @@ function render(){GQ={};if(S.projects.some(p=>p.type==='voyage'))migrateTrips();
   loadPhotos(document);
   if(R.tab==='settings')storageInfo();
   if(R.tab==='budget')projBal();
+  if(R.tab==='memos')loadAudios();
   if(R.tab==='search'){searchRes();const q=$('#sq');if(q&&!R.q)q.focus();}
 }
 let mPushed=false;
@@ -271,10 +272,10 @@ function tilesV(tdN,lateN,sred){const t=TODAY(),wk=agenda(t,addDays(t,7)).length
   ${tile('📅',tdN,'Agenda',`aujourd'hui · ${wk} sur 7 j`,"go('agenda')")}
   ${tile('☑️',openT,'Tâches',lateN?`<span style="color:var(--ko)">${lateN} en retard</span>`:'à faire',"go('taches')",lateN)}
   ${tile('💰',nAct+nCh,'Budget','abos · appart · impôts · crédits',"go('budget')",sred)}
-  ${tile('🛒',shop,'Courses','article'+(shop>1?'s':'')+' à acheter',"secretTap()")}
+  ${tile('🛒',shop,'Courses','article'+(shop>1?'s':'')+' à acheter',"secretTap('courses')")}
   ${tile('📦',S.stock.length,'Chez moi',low?low+' à racheter':'produits suivis',"go('stock')",low)}
   ${tile('🔨',tr.n,'Travaux',tr.sub,"goProj('travaux')")}
-  ${tile('✈️',vo.n,'Voyages',vo.sub,"go('voyages')")}
+  ${tile('✈️',vo.n,'Voyages',vo.sub,"secretTap('voyages')")}
   ${tile('🛍️',wl.length,"Envies d'achat",'à acheter un jour',"go('envies')")}
   ${tile('🎂',nb?esc(nb.p.name):S.people.length,'Anniversaires',nb?rel(diff(nb.nx)):'aucun',"go('anniv')",nb&&diff(nb.nx)<=14)}
   ${tile('🏷️',sc.length,'À vendre',sc.length?son+' en ligne':'rien en vente',"go('ventes')")}
@@ -768,8 +769,55 @@ V.reseau=()=>{const g=groupBy(S.net.map(d=>({...d,k:d.type||'other'})),'k');cons
   <button class="fab" onclick="editNet()">+</button>`];};
 
 /* ================= Journal secret ================= */
-let tapN=0,tapT=null;
-function secretTap(){tapN++;clearTimeout(tapT);if(tapN>=3){tapN=0;go('journal');return;}tapT=setTimeout(()=>{tapN=0;go('courses');},380);}
+let tapN=0,tapT=null,tapK=null;const SECRETS={courses:[3,'journal'],voyages:[4,'memos']};
+function secretTap(k){const c=SECRETS[k];if(tapK!==k){tapN=0;tapK=k;}tapN++;clearTimeout(tapT);if(tapN>=c[0]){tapN=0;go(c[1]);return;}tapT=setTimeout(()=>{tapN=0;go(k);},400);}
+
+/* ---------- Mémos vocaux secrets ---------- */
+const REC={mr:null,stream:null,chunks:[],t0:0,timer:null,mime:''};
+const recMime=()=>{for(const m of ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'])try{if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;}catch(e){}return '';};
+const audExt=m=>/mp4/.test(m)?'m4a':/ogg/.test(m)?'ogg':'webm';
+const mmss=s=>Math.floor(s/60)+':'+pad(Math.floor(s%60));
+V.memos=()=>{if(S.settings.jPin&&!R.mOpen)return ['🔒',`<div class="card" style="text-align:center;padding:28px 16px"><div style="font-size:34px">🔒</div><div class="s" style="margin:8px 0 14px">Code (le même que le journal)</div>
+    <input id="mpin" type="password" inputmode="numeric" autocomplete="off" style="max-width:200px;text-align:center;font-size:22px;letter-spacing:6px" onkeydown="if(event.key==='Enter')mUnlock()"><div style="margin-top:12px"><button class="btn p" onclick="mUnlock()">Ouvrir</button></div></div>`];
+  const on=!!REC.mr,canRec=!!(window.MediaRecorder&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia),SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const l=[...S.memos].sort((a,b)=>b.ts.localeCompare(a.ts));
+  return ['🎙️ Mémos',`<div class="card" style="text-align:center;padding:20px 14px">
+    ${on?`<div style="font-size:40px;font-weight:700;color:var(--ko)" id="recT">● ${mmss((Date.now()-REC.t0)/1000)}</div><div class="s">Enregistrement en cours…</div><button class="btn p" style="width:100%;margin-top:14px;background:var(--ko);border-color:var(--ko)" onclick="recStop()">■ Arrêter et garder</button><button class="btn" style="width:100%;margin-top:8px" onclick="recStop(true)">Annuler</button>`
+    :`<button class="btn p" style="width:100%;padding:18px;font-size:18px" onclick="recStart()" ${canRec?'':'disabled'}>🎙️ Enregistrer un mémo</button>
+      ${SR?`<button class="btn" style="width:100%;margin-top:8px" onclick="dictate()">📝 Dicter directement en texte</button>`:''}
+      ${canRec?'':'<div class="s" style="margin-top:8px">L\'enregistrement n\'est pas possible sur ce navigateur.</div>'}`}</div>
+  ${l.length?l.map(m=>`<div class="card"><div style="display:flex;gap:8px;align-items:flex-start"><div class="grow" onclick="editMemo('${m.id}')"><div class="t">${esc(m.title)}</div><div class="s"><span style="text-transform:capitalize">${new Date(m.ts).toLocaleString('fr-FR',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</span>${m.dur?' · '+mmss(m.dur):''}${m.audio?'':' · texte'}</div></div>
+    ${m.audio?`<button class="ib" title="Envoyer le fichier (pour le faire transcrire)" onclick="shareMemo('${m.id}')">📤</button>`:''}<button class="ib" onclick="editMemo('${m.id}')">✎</button></div>
+    ${m.audio?`<audio controls preload="none" data-au="${m.id}" style="width:100%;margin-top:8px"></audio>`:''}
+    ${m.text?`<div class="pre" style="margin-top:8px;padding:10px;border-radius:10px;background:var(--card2)">${esc(m.text)}</div>`:''}</div>`).join('')
+   :'<div class="card empty">Aucun mémo. Cet espace n\'apparaît nulle part ailleurs dans l\'appli.</div>'}
+  <div class="s" style="margin:6px 2px 14px">Pour transcrire un mémo : touche 📤, envoie le fichier dans ta conversation avec Claude, puis colle le texte reçu dans le mémo (✎).</div>`];};
+async function loadAudios(){for(const el of document.querySelectorAll('audio[data-au]')){const d=await getPhoto('au_'+el.dataset.au);if(d)el.src=d;}}
+async function recStart(){try{REC.stream=await navigator.mediaDevices.getUserMedia({audio:true});}catch(e){toast('Micro refusé : autorise-le dans les réglages du site');return;}
+  REC.mime=recMime();REC.chunks=[];try{REC.mr=new MediaRecorder(REC.stream,REC.mime?{mimeType:REC.mime}:{});}catch(e){REC.mr=new MediaRecorder(REC.stream);}REC.mime=REC.mr.mimeType||REC.mime||'audio/webm';
+  REC.mr.ondataavailable=e=>{if(e.data&&e.data.size)REC.chunks.push(e.data);};REC.mr.start(1000);REC.t0=Date.now();render();
+  REC.timer=setInterval(()=>{const el=$('#recT');if(el)el.textContent='● '+mmss((Date.now()-REC.t0)/1000);},500);try{navigator.vibrate(40)}catch(e){}}
+function recStop(discard){if(!REC.mr)return;const mr=REC.mr,dur=Math.round((Date.now()-REC.t0)/1000);clearInterval(REC.timer);REC.mr=null;
+  mr.onstop=async()=>{REC.stream&&REC.stream.getTracks().forEach(t=>t.stop());REC.stream=null;if(discard||!REC.chunks.length){render();return;}
+    const blob=new Blob(REC.chunks,{type:REC.mime});const data=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(blob);});
+    const id=uid();await putPhoto('au_'+id,data);const now=new Date();
+    S.memos.push({id,ts:now.toISOString(),dur,audio:true,mime:REC.mime,title:'Mémo du '+now.toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),text:''});
+    save();render();toast('Mémo enregistré ✓ ('+mmss(dur)+')');};
+  try{mr.stop();}catch(e){}}
+function dictate(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;const r=new SR();r.lang='fr-FR';r.continuous=true;r.interimResults=true;let fin='';
+  openModal(`<h2>📝 Dictée</h2><div class="s">Parle, le texte s'écrit tout seul (il faut du réseau).</div><textarea id="dtx" style="min-height:160px"></textarea><div class="actions"><button class="btn" onclick="DREC&&DREC.stop();closeModal()">Annuler</button><button class="btn p" onclick="dictSave()">Garder</button></div>`);
+  r.onresult=e=>{let inter='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t+' ';else inter+=t;}const el=$('#dtx');if(el)el.value=(fin+inter).trim();};
+  r.onerror=e=>toast('Dictée : '+e.error);r.onend=()=>{DREC=null;};DREC=r;try{r.start();}catch(e){toast('Dictée impossible');}}
+let DREC=null;
+function dictSave(){try{DREC&&DREC.stop();}catch(e){}const t=($('#dtx')||{}).value||'';if(!t.trim()){toast('Rien de dicté');return;}const now=new Date();
+  S.memos.push({id:uid(),ts:now.toISOString(),dur:0,audio:false,title:'Note du '+now.toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}),text:t.trim()});closeModal();save();render();toast('Note enregistrée ✓');}
+function editMemo(id){const m=S.memos.find(x=>x.id===id);
+  form('Mémo',[{k:'title',l:'Titre',req:1},{k:'text',l:'Texte / transcription',t:'textarea',ph:'Colle ici la transcription que Claude t\'a donnée'}],m,o=>Object.assign(m,o),()=>{S.memos=S.memos.filter(x=>x!==m);if(m.audio)delPhoto('au_'+m.id);});}
+async function shareMemo(id){const m=S.memos.find(x=>x.id===id),d=await getPhoto('au_'+id);if(!d){toast('Audio introuvable');return;}
+  const blob=await (await fetch(d)).blob(),name=(m.title||'memo').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.'+audExt(m.mime||blob.type);
+  try{const f=new File([blob],name,{type:blob.type});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:m.title});return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  download(blob,name);toast('Fichier téléchargé : envoie-le à Claude');}
+async function mUnlock(){const v=$('#mpin').value;if(await sha(v)===S.settings.jPin){R.mOpen=true;render();}else{toast('Code incorrect');$('#mpin').value='';}}
 async function sha(t){try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('malife:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');}catch(e){return 'x'+t;}}
 const MOODS=['😀','🙂','😐','😕','😢','😡','😴','💪'];
 V.journal=()=>{const pin=S.settings.jPin;
@@ -797,7 +845,7 @@ function jPinSetup(){openModal(`<h2>🔒 Code du journal</h2><div class="s">Le c
 async function jPinSave(remove){if(remove){delete S.settings.jPin;save();closeModal();render();toast('Code retiré');return;}
   const a=$('#np1').value,b=$('#np2').value;if(a.length<4){toast('4 caractères minimum');return;}if(a!==b){toast('Les deux codes sont différents');return;}
   S.settings.jPin=await sha(a);R.jOpen=true;save();closeModal();render();toast('Code enregistré ✓');}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&R.tab==='journal'&&S.settings.jPin){R.jOpen=false;}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&R.tab==='journal'&&S.settings.jPin){R.jOpen=false;}if(document.hidden&&R.tab==='memos'&&S.settings.jPin&&!REC.mr){R.mOpen=false;}});
 
 /* ================= Recherche globale ================= */
 V.search=()=>['Rechercher',`<input id="sq" placeholder="Rechercher partout (produit, projet, personne…)" value="${esc(R.q)}" oninput="R.q=this.value;searchRes()" style="margin-top:0"><div id="sres"></div>`];
@@ -841,7 +889,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.20 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.21 · fonctionne hors ligne</div>`];
 function gSaveId(){const v=$('#gcid').value.trim();if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){toast('Identifiant invalide : il finit par .apps.googleusercontent.com');return;}S.settings.gClientId=v;S.settings.gConnected=false;GTOK=null;GCLIENT=null;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast(v?'Identifiant enregistré ✓':'Synchro désactivée');}
 async function gConnect(){try{await gToken(!gOk());await gSync();}catch(e){toast(e.message==='popup_closed'?'Connexion annulée':'Connexion impossible : '+e.message);}}
 function gDisconnect(){try{if(GTOK&&window.google)google.accounts.oauth2.revoke(GTOK.token,()=>{});}catch(e){}GTOK=null;S.settings.gConnected=false;delete S.gcache;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast('Google Agenda déconnecté');}
