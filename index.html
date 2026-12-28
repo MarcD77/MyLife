@@ -171,8 +171,8 @@ const NAV=[['home','🏠','Accueil',"go('home')"],['search','🔍','Chercher',"g
 const V={};
 let ignorePop=false;
 function pushNav(){try{history.pushState({n:1},'')}catch(e){}}
-function go(t){stopScan();if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();if(t!=='journal')R.jOpen=false;if(t!=='memos'){R.mOpen=false;recStop(true);}R.tab=t;R.proj=null;R.sale=null;R.trip=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
-function goBack(){if(R.tab==='sport'&&R.sp!=='home'){R.sp=R.sp==='histd'?'hist':'home';render();window.scrollTo(0,0);return;}if(R.trip){R.trip=null;render();}else if(R.proj){R.proj=null;render();}else if(R.sale){R.sale=null;render();}else if(R.cat){R.cat=null;R.appEdit=false;render();}else if(R.tab==='subs'){R.tab='budget';R.subG=null;render();}else go('home');window.scrollTo(0,0);}
+function go(t){stopScan();R.stk=[];if(t!=='home'&&R.tab==='home'&&!R.proj&&!R.sale&&!R.cat)pushNav();if(t!=='journal')R.jOpen=false;if(t!=='memos'){R.mOpen=false;recStop(true);}R.tab=t;R.proj=null;R.sale=null;R.trip=null;R.cat=null;R.appEdit=false;render();window.scrollTo(0,0);}
+function goBack(){if(AP_TABS.includes(R.tab)){history.back();return;}if(R.tab==='sport'&&R.sp!=='home'){R.sp=R.sp==='histd'?'hist':'home';render();window.scrollTo(0,0);return;}if(R.trip){R.trip=null;render();}else if(R.proj){R.proj=null;render();}else if(R.sale){R.sale=null;render();}else if(R.cat){R.cat=null;R.appEdit=false;render();}else if(R.tab==='subs'){R.tab='budget';R.subG=null;render();}else go('home');window.scrollTo(0,0);}
 function goProj(f){R.projF=f;go('projets');}
 function openSale(id){stopScan();R.tab='ventes';R.sale=id;pushNav();render();window.scrollTo(0,0);}
 function openSettings(){go('settings');}
@@ -182,6 +182,7 @@ window.addEventListener('popstate',()=>{
   if(mPushed||!$('#modal').classList.contains('hidden')){hideModal();mPushed=false;return;}
   if(R.proj){R.proj=null;render();return;}
   if(R.tab==='sport'&&R.sp!=='home'){R.sp=R.sp==='histd'?'hist':'home';render();return;}
+  if(AP_TABS.includes(R.tab)&&(R.stk||[]).length){apPop();return;}
   if(R.trip){R.trip=null;render();return;}
   if(R.sale){R.sale=null;render();return;}
   if(R.tab==='subs'){R.tab='budget';R.subG=null;render();return;}
@@ -249,6 +250,7 @@ function agenda(from,to){const out=[];
     if(s.trialEnd&&s.trialEnd>=from&&s.trialEnd<=to)out.push({kind:'sub',date:s.trialEnd,icon:'⏳',title:"Fin d'essai "+s.name,sub:'Résilier avant si pas convaincu',act:`editSub('${s.id}')`});
     if(s.engageEnd&&s.engageEnd>=from&&s.engageEnd<=to)out.push({kind:'sub',date:s.engageEnd,icon:'🔓',title:"Fin d'engagement "+s.name,sub:'Bon moment pour renégocier',act:`editSub('${s.id}')`});});
   S.people.forEach(p=>occ(bdIso(p.birthday),'an',from,to).forEach(d=>out.push({date:d,icon:'🎂',title:'Anniversaire '+p.name,sub:ageTxt(p,d).replace(' · ',''),act:`editPerson('${p.id}')`,gx:gFor({title:'🎂 Anniversaire '+p.name,date:nextOcc(bdIso(p.birthday),'an')||d,details:p.notes,rrule:'YEARLY'},p)})));
+  out.push(...mAgenda(from,to));
   out.push(...gItems(from,to));
   return out.sort((a,b)=>(a.date+(a.time||'99')).localeCompare(b.date+(b.time||'99')));}
 function overdue(){const t=TODAY(),out=[];
@@ -295,7 +297,7 @@ function tilesV(tdN,lateN,sred){const t=TODAY(),wk=agenda(t,addDays(t,7)).length
   ${tile('🛍️',wl.length,"Envies d'achat",'à acheter un jour',"go('envies')")}
   ${tile('🎂',nb?esc(nb.p.name):S.people.length,'Anniversaires',nb?rel(diff(nb.nx)):'aucun',"go('anniv')",nb&&diff(nb.nx)<=14)}
   ${tile('🏷️',sc.length,'À vendre',sc.length?son+' en ligne':'rien en vente',"go('ventes')")}
-  ${tile('📡',S.net.length,'Mon réseau','appareils',"go('reseau')")}
+  ${tile('🎓',lDueAll()||'–','Apprentissage',lDueAll()?'à réviser':'moto · langues',"go('appr')")}
   ${tile('🏋️',sw,'Sport',S.sport&&S.sport.current?'<span style="color:var(--ok)">séance en cours</span>':sl?'séance '+rel(diff(sl.start.slice(0,10))):'aucune séance',"goSport()",S.sport&&!!S.sport.current)}
   </div>`;}
 V.home=()=>{const t=TODAY(),it=agenda(t,addDays(t,7)).filter(x=>x.kind!=='sub'),late=overdue(),all=alerts(),al=all.filter(a=>!a.isSub),sal=all.filter(a=>a.isSub),sred=sal.some(a=>a.red);
@@ -323,7 +325,6 @@ function quickAdd(){openModal(`<h2>Ajouter</h2><div class="actions col">
   <button class="btn" onclick="hideModal();editWish()">🛍️ Envie d'achat</button>
   <button class="btn" onclick="hideModal();editPerson()">🎂 Anniversaire</button>
   <button class="btn" onclick="hideModal();editSale()">🏷️ Objet à vendre</button>
-  <button class="btn" onclick="hideModal();editNet()">📡 Appareil du réseau</button>
   <button class="btn" onclick="closeModal()">Annuler</button></div>`);}
 
 /* ================= Événements / tâches ================= */
@@ -1248,7 +1249,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.30 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.32 · fonctionne hors ligne</div>`];
 function gSaveId(){const v=$('#gcid').value.trim();if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){toast('Identifiant invalide : il finit par .apps.googleusercontent.com');return;}S.settings.gClientId=v;S.settings.gConnected=false;GTOK=null;GCLIENT=null;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast(v?'Identifiant enregistré ✓':'Synchro désactivée');}
 async function gConnect(){try{await gToken(!gOk());await gSync();}catch(e){toast(e.message==='popup_closed'?'Connexion annulée':'Connexion impossible : '+e.message);}}
 function gDisconnect(){try{if(GTOK&&window.google)google.accounts.oauth2.revoke(GTOK.token,()=>{});}catch(e){}GTOK=null;S.settings.gConnected=false;delete S.gcache;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast('Google Agenda déconnecté');}
@@ -1324,6 +1325,1317 @@ function exportICS(){const t=TODAY(),ev=[],FQ={semaine:'WEEKLY','4 semaines':'WE
   const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MaLife//FR','CALSCALE:GREGORIAN','X-WR-CALNAME:Ma Life'];
   ev.forEach(x=>{L.push('BEGIN:VEVENT','UID:'+x.key+'@malife','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+dt(x.d),'DTEND;VALUE=DATE:'+dt(addDays(x.d,1)),'SUMMARY:'+e(x.title));if(x.desc)L.push('DESCRIPTION:'+e(x.desc));if(x.rr)L.push('RRULE:FREQ='+x.rr);L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+e(x.title),'TRIGGER:'+x.alarm,'END:VALARM','END:VEVENT');});
   L.push('END:VCALENDAR');if(!ev.length){toast('Aucune date à exporter');return;}download(new Blob([L.join('\r\n')],{type:'text/calendar'}),'malife-rappels.ics');toast(ev.length+' rappels exportés');}
+
+/* ================= Permis moto : contenu des séances ================= */
+const MOTO=[
+{id:'s1',ic:'🪪',t:"Le permis A2 et l'examen",fi:[
+["Les permis moto","A1 dès 16 ans : 125 cm³, 11 kW maximum. A2 dès 18 ans : moto de 35 kW maximum (environ 47 ch). A : toutes les motos, après 2 ans d'A2 et une formation de 7 heures, sans nouvel examen."],
+["Avec le permis B","Après 2 ans de permis B, une formation de 7 heures suffit pour conduire une 125. Pour l'A2, le permis B ne dispense pas du code moto."],
+["L'épreuve théorique (ETM)","40 questions, environ 30 minutes, 35 bonnes réponses minimum. Une question peut avoir plusieurs bonnes réponses : il faut toutes les cocher. Une dizaine de questions sont en vidéo."],
+["La suite","Formation pratique de 20 heures minimum : 8 heures de plateau et 12 heures de circulation. L'examen comporte le plateau (hors circulation), puis la circulation. Le code reste valable 5 ans, pour 5 présentations à la pratique."]],
+me:[["Puissance maximale en A2 ?","35 kW (environ 47 ch)"],["Bonnes réponses pour réussir ?","35 sur 40, soit 5 fautes maximum"],["Durée de validité du code moto ?","5 ans"],["Passer de A2 à A ?","2 ans de permis A2 + 7 heures de formation"],["Heures minimum de pratique ?","20 h : 8 h de plateau + 12 h de circulation"]],
+q:[
+["Quelle est la puissance maximale d'une moto accessible avec le permis A2 ?",["11 kW","35 kW","70 kW"],[1],"L'A2 est limité à 35 kW. 11 kW correspond à l'A1."],
+["Combien de fautes au maximum pour réussir l'épreuve théorique moto ?",["3","5","8"],[1],"Il faut au moins 35 bonnes réponses sur 40, donc 5 fautes maximum."],
+["J'ai le permis B depuis 10 ans. Pour passer l'A2, je dois :",["passer l'épreuve théorique moto","seulement suivre 7 heures de formation","suivre une formation pratique"],[0,2],"Le permis B ne dispense pas du code moto pour l'A2. La formation de 7 heures ne concerne que les 125."],
+["Comment obtenir le permis A après l'A2 ?",["En repassant le code et la conduite","Après 2 ans d'A2 et 7 heures de formation","Automatiquement au bout de 2 ans"],[1],"Il n'y a pas de nouvel examen, mais la formation de 7 heures est obligatoire."],
+["Combien de temps l'épreuve théorique moto reste-t-elle valable ?",["2 ans","3 ans","5 ans"],[2],"5 ans, dans la limite de 5 présentations à l'épreuve pratique."],
+["La formation pratique A2 dure au minimum :",["7 heures","20 heures","35 heures"],[1],"8 heures de plateau et 12 heures de circulation."],
+["À l'examen, une question peut avoir :",["une seule bonne réponse","plusieurs bonnes réponses"],[0,1],"Les deux cas existent. S'il y a plusieurs bonnes réponses, il faut toutes les donner."],
+["Avec le permis B depuis plus de 2 ans et la formation de 7 heures, je peux conduire :",["une 125 de 11 kW","une moto de 35 kW","toutes les motos"],[0],"Cette formation est limitée aux 125 cm³ de 11 kW maximum."]]},
+
+{id:'s2',ic:'🧤',t:"L'équipement",fi:[
+["Ce qui est obligatoire","Casque homologué et attaché, et gants marqués CE, pour le conducteur comme pour le passager. Un gilet de haute visibilité doit être à portée de main : on le porte en cas d'arrêt d'urgence."],
+["Ce qui est fortement conseillé","Blouson et pantalon renforcés avec protections (coudes, épaules, dos, hanches, genoux), chaussures montantes qui protègent les chevilles, et airbag moto. Aucun n'est obligatoire, mais la peau ne résiste pas au bitume."],
+["Bien choisir son casque","Il doit être serré sans faire mal et ne pas bouger quand on secoue la tête. Un casque qui a subi un choc se remplace, même sans trace visible. On évite l'occasion : on ne connaît pas son histoire."],
+["Voir et être vu","Écran propre et non rayé. Un écran fumé est inadapté la nuit. Des vêtements clairs ou réfléchissants aident les autres à te repérer."]],
+me:[["Équipement obligatoire ?","Casque homologué attaché + gants CE, et gilet à portée de main"],["Sanction sans casque ?","135 € et 3 points"],["Sanction sans gants CE ?","68 € et 1 point"],["Casque tombé ou choqué ?","On le remplace"]],
+q:[
+["Quels équipements sont obligatoires pour le conducteur ?",["Le casque homologué","Les gants marqués CE","Le blouson à protections"],[0,1],"Le blouson est très conseillé, mais seuls le casque et les gants sont obligatoires à porter."],
+["Mon passager doit porter :",["un casque homologué attaché","des gants marqués CE","rien d'obligatoire en ville"],[0,1],"Les obligations sont les mêmes pour le passager et le conducteur, partout."],
+["Rouler sans casque entraîne un retrait de :",["1 point","3 points","6 points"],[1],"Amende forfaitaire de 135 € et 3 points."],
+["Mon casque est tombé lourdement sur le sol, sans trace visible :",["je peux le garder, il n'a rien","je le remplace","je change seulement l'écran"],[1],"L'intérieur peut être écrasé et ne plus absorber les chocs, même si la coque paraît intacte."],
+["Un casque bien choisi :",["est bien ajusté","peut bouger un peu pour le confort","reste en place quand je secoue la tête"],[0,2],"Un casque trop grand peut bouger ou s'arracher en cas de choc."],
+["De nuit, un écran fumé :",["protège des phares","réduit dangereusement ma vision"],[1],"Il assombrit tout, y compris les dangers. De nuit, on utilise un écran clair."],
+["Le gilet de haute visibilité :",["doit être à portée de main","se porte lors d'un arrêt d'urgence","est inutile à moto"],[0,1],"Il doit être accessible, sur soi ou dans un rangement, et porté en cas d'arrêt d'urgence."],
+["Les chaussures les mieux adaptées à la moto :",["couvrent les chevilles","ont une semelle antidérapante","ont de longs lacets libres"],[0,1],"Des lacets qui pendent peuvent se prendre dans une commande ou un repose-pied."]]},
+
+{id:'s3',ic:'🛑',t:"Les panneaux",art:['stop','cede','pdroite','prio','ap1','sensint','nomoto','virage'],fi:[
+["La forme donne le sens","Triangle : danger. Rond à bord rouge : interdiction. Rond bleu : obligation. Carré ou rectangle bleu : indication. Fond jaune : signalisation temporaire de travaux."],
+["Où commence le danger ?","Un panneau de danger est placé environ 50 m avant en agglomération et 150 m avant hors agglomération."],
+["Où s'applique une interdiction ?","À partir du panneau. Une interdiction de dépasser ou une limitation de vitesse s'arrête en général à la prochaine intersection ou au panneau de fin."],
+["Les panneaux de priorité","Triangle avec croix : priorité à droite. Triangle avec flèche épaisse : j'ai la priorité à la prochaine intersection. Losange jaune : route prioritaire. Triangle pointe en bas : cédez le passage. Octogone : stop."],
+["Entrée d'agglomération","Le panneau avec le nom de la ville bordé de rouge limite à 50 km/h, sauf indication contraire."]],
+me:[["Triangle pointe en haut ?","Danger"],["Rond bleu ?","Obligation"],["Distance avant le danger en ville ?","Environ 50 m"],["Distance avant le danger hors agglomération ?","Environ 150 m"],["Losange jaune à bord blanc ?","Route prioritaire"],["Fond jaune ?","Signalisation temporaire (travaux)"]],
+q:[
+["Ce panneau m'indique :",["une intersection avec priorité à droite","que je suis prioritaire","un carrefour interdit"],[0],"Je dois céder le passage aux usagers venant de droite.",'pdroite'],
+["Ce panneau signifie que :",["je suis sur une route prioritaire","je dois céder le passage","la route est en travaux"],[0],"Je garde la priorité aux intersections jusqu'au panneau de fin de route prioritaire.",'prio'],
+["À la prochaine intersection :",["je suis prioritaire","je dois céder à droite","je reste prudent"],[0,2],"La flèche épaisse indique que j'ai la priorité, uniquement à la prochaine intersection. Je vérifie quand même qu'on me la laisse.",'ap1'],
+["Ce panneau :",["interdit l'accès aux motos","interdit seulement le stationnement des motos","annonce un parking moto"],[0],"Un rond à bord rouge avec une moto interdit l'accès aux motocyclettes.",'nomoto'],
+["Hors agglomération, ce panneau est placé environ :",["50 m avant le danger","150 m avant le danger","500 m avant le danger"],[1],"150 m hors agglomération, 50 m en agglomération.",'virage'],
+["Je vois un panneau rond à fond bleu. Il s'agit :",["d'une interdiction","d'une obligation","d'un conseil"],[1],"Les panneaux ronds bleus imposent quelque chose : une direction, une voie réservée, une vitesse minimale…"],
+["Un panneau à fond jaune signale :",["une route prioritaire","un danger ou une règle temporaire","une route à péage"],[1],"Le fond jaune est réservé à la signalisation temporaire, en général de chantier. Attention aux gravillons."],
+["Devant ce panneau, je dois :",["marquer un arrêt complet","ralentir et céder, sans arrêt si la voie est libre","m'arrêter dans tous les cas"],[1],"Au cédez-le-passage, l'arrêt n'est obligatoire que si un usager arrive.",'cede']]},
+
+{id:'s4',ic:'🚦',t:"Priorités, feux et marquages",art:['stop','cede'],fi:[
+["Qui commande ?","L'agent passe avant les feux, les feux passent avant les panneaux, et les panneaux passent avant la règle générale de priorité à droite."],
+["Les feux","Orange fixe : je m'arrête, sauf si je ne peux plus le faire en sécurité. Orange clignotant : prudence, les panneaux ou la priorité à droite s'appliquent. Flèche orange clignotante : je peux aller dans cette direction en cédant le passage."],
+["Le stop","Arrêt complet des roues, à la ligne. Le ralenti ne suffit pas, même si la voie est libre."],
+["Le rond-point","S'il y a un cédez-le-passage à l'entrée, je cède aux usagers déjà sur l'anneau. Sans panneau, la priorité à droite s'applique et les entrants sont prioritaires."],
+["Les lignes au sol","Continue : je ne la franchis pas. Discontinue : je peux la franchir. Mixte : c'est la ligne la plus proche de moi qui compte. Flèches de rabattement : la ligne va devenir continue, je me rabats."],
+["Attention, ça glisse","Peinture, pavés et plaques métalliques sont glissants, surtout mouillés. J'évite d'y freiner ou d'y prendre de l'angle."]],
+me:[["Ordre de priorité des signaux ?","Agent > feux > panneaux > règle générale"],["Carrefour sans signalisation ?","Priorité à droite"],["Orange fixe ?","Arrêt, sauf si impossible en sécurité"],["Ligne mixte ?","Je regarde la ligne la plus proche de moi"],["Rond-point sans panneau ?","Priorité à droite : je cède aux entrants"]],
+q:[
+["Le feu est vert mais un agent me fait signe de m'arrêter :",["je passe, le feu est vert","je m'arrête"],[1],"Les indications des agents priment sur tous les autres signaux."],
+["À un carrefour sans panneau, feu ni marquage :",["je cède à droite","je cède à gauche","le plus gros véhicule passe"],[0],"Sans signalisation, la priorité à droite s'applique."],
+["À ce panneau, la voie est totalement dégagée :",["je peux passer au ralenti","je marque un arrêt complet"],[1],"Les roues doivent être immobiles à la ligne, quelle que soit la visibilité.",'stop'],
+["Un feu orange clignotant au centre du carrefour signifie :",["arrêt obligatoire","prudence, je respecte les panneaux ou la priorité à droite","que je suis prioritaire"],[1],"Le feu ne règle plus le passage : les autres règles reprennent."],
+["Une ligne mixte sépare les voies. Je peux la franchir si :",["la ligne discontinue est de mon côté","la ligne continue est de mon côté"],[0],"Seule compte la ligne la plus proche de moi au départ de la manœuvre."],
+["Des flèches de rabattement au sol m'indiquent :",["que je dois me rabattre","l'approche d'une ligne continue","que je peux commencer à dépasser"],[0,1],"Je termine le dépassement en cours, et je n'en commence pas un nouveau."],
+["Sous la pluie, les bandes blanches d'un passage piéton :",["offrent une bonne adhérence","sont glissantes"],[1],"J'évite d'y freiner fort, d'y accélérer ou d'y poser le pied sans précaution."],
+["J'arrive à un rond-point avec un cédez-le-passage à l'entrée :",["je cède aux véhicules sur l'anneau","j'ai priorité car je viens de droite"],[0],"C'est le cas le plus courant. La priorité à droite ne s'applique que s'il n'y a pas de panneau."]]},
+
+{id:'s5',ic:'⏱️',t:"Vitesses et distances",fi:[
+["Les limites par temps sec","50 en agglomération, 80 sur route à double sens (90 si un panneau l'autorise), 110 sur route à chaussées séparées, 130 sur autoroute."],
+["Par temps de pluie","80 sur route à double sens, 100 sur chaussées séparées, 110 sur autoroute. En dessous de 50 m de visibilité : 50 km/h partout."],
+["En permis probatoire","Par temps sec : 80, 100 et 110, comme sous la pluie."],
+["Distance d'arrêt","Distance d'arrêt = distance de réaction + distance de freinage. Réaction : environ 1 seconde, soit dizaines × 3 (à 90 km/h : 27 m). Arrêt sur route sèche : dizaines × dizaines (à 50 km/h : 25 m, à 90 km/h : 81 m)."],
+["L'effet de la vitesse","Quand la vitesse double, la distance de freinage est multipliée par 4. Sur route mouillée, elle double environ."],
+["Intervalle de sécurité","2 secondes au minimum avec le véhicule devant. On choisit un repère au bord de la route et on compte."]],
+me:[["Limites par temps sec ?","50 / 80 / 110 / 130"],["Limites sous la pluie ?","50 / 80 / 100 / 110"],["Visibilité inférieure à 50 m ?","50 km/h partout"],["Distance d'arrêt à 50 km/h sur sec ?","Environ 25 m"],["Distance d'arrêt à 90 km/h sur sec ?","Environ 81 m"],["Vitesse × 2 = freinage × ?","× 4"],["Intervalle de sécurité ?","2 secondes minimum"]],
+q:[
+["Sur autoroute, par temps de pluie, je roule au maximum à :",["100 km/h","110 km/h","130 km/h"],[1],"130 par temps sec, 110 sous la pluie."],
+["Brouillard, visibilité de 40 m, sur autoroute. Vitesse maximale :",["50 km/h","80 km/h","110 km/h"],[0],"En dessous de 50 m de visibilité, la limite est de 50 km/h sur toutes les routes."],
+["À 50 km/h sur route sèche, ma distance d'arrêt est d'environ :",["15 m","25 m","50 m"],[1],"5 × 5 = 25 m, réaction comprise."],
+["Je passe de 40 à 80 km/h. Ma distance de freinage est :",["multipliée par 2","multipliée par 4","multipliée par 8"],[1],"L'énergie à absorber augmente avec le carré de la vitesse."],
+["À 90 km/h, je parcours pendant ma seconde de réaction environ :",["9 m","27 m","45 m"],[1],"9 × 3 = 27 m, avant même de commencer à freiner."],
+["L'intervalle de sécurité minimum avec le véhicule qui précède est de :",["1 seconde","2 secondes","5 secondes"],[1],"2 secondes au minimum, davantage sous la pluie ou derrière un véhicule haut."],
+["La distance de réaction augmente avec :",["la fatigue","l'alcool","l'usure des pneus"],[0,1],"L'usure des pneus allonge la distance de freinage, pas le temps de réaction."],
+["Route à double sens sans séparateur, hors agglomération, sans panneau :",["80 km/h","90 km/h","110 km/h"],[0],"80 km/h est la règle. Certains départements remontent des routes à 90, avec un panneau."]]},
+
+{id:'s6',ic:'↔️',t:"Se placer, dépasser, croiser",fi:[
+["Ma place dans la voie","En ligne droite, je me place plutôt dans le tiers gauche de ma voie : on me voit dans les rétroviseurs et je vois plus loin. J'adapte en permanence selon les dangers. Le centre de la voie est souvent plus gras."],
+["Avant de changer de position","Rétroviseurs, clignotant, puis contrôle direct en tournant la tête vers l'angle mort. Ensuite seulement, je me déporte. Et je pense à couper le clignotant, qui ne revient pas toujours seul."],
+["Dépasser","Par la gauche, sauf si le véhicule tourne à gauche, l'indique et s'est placé pour le faire. Il me faut de la visibilité, de la réserve d'accélération et une place pour me rabattre."],
+["Interdit de dépasser","Avec une ligne continue, en haut de côte ou en virage sans visibilité, à l'approche d'un passage piéton où quelqu'un est engagé, et à une intersection où je ne suis pas prioritaire."],
+["Écart latéral","Pour dépasser un piéton, un cycliste ou un deux-roues : 1 m au moins en agglomération, 1,50 m hors agglomération."],
+["Croiser un poids lourd","Il crée un appel d'air. Je m'écarte, je tiens fermement le guidon et je m'attends à une poussée puis à une aspiration."]],
+me:[["Position habituelle en ligne droite ?","Tiers gauche de ma voie, à adapter"],["Ordre avant de déboîter ?","Rétros, clignotant, angle mort"],["Écart avec un cycliste en ville ?","1 m minimum"],["Écart avec un cycliste hors ville ?","1,50 m minimum"],["Dépasser par la droite ?","Seulement si le véhicule tourne à gauche"]],
+q:[
+["Avant de déboîter, je dois :",["contrôler mes rétroviseurs","mettre mon clignotant","tourner la tête vers l'angle mort"],[0,1,2],"Les trois sont nécessaires. Les rétroviseurs ne montrent pas tout."],
+["Je dépasse un cycliste hors agglomération. Je laisse au moins :",["50 cm","1 m","1,50 m"],[2],"1 m en agglomération, 1,50 m hors agglomération."],
+["Je peux dépasser une voiture par la droite :",["si elle roule trop lentement","si elle tourne à gauche et l'a signalé"],[1],"C'est l'exception prévue. Rouler lentement ne justifie pas un dépassement par la droite."],
+["Le dépassement est interdit :",["en haut de côte sans visibilité","avec une ligne continue de mon côté","sur toute route mouillée"],[0,1],"Sur route mouillée, on peut dépasser, avec beaucoup plus de marge."],
+["Le centre de la voie est souvent plus glissant à cause :",["des dépôts d'huile et de carburant","de l'usure par les pneus"],[0],"Les véhicules y laissent des traces, surtout aux feux et aux péages."],
+["En me plaçant dans le tiers gauche de ma voie :",["je suis plus visible dans les rétroviseurs","je vois plus loin devant","je peux gêner ceux d'en face si je suis trop à gauche"],[0,1,2],"C'est la bonne place par défaut, à adapter en virage ou au croisement."],
+["Je suis en train d'être dépassé. Je dois :",["accélérer","ne pas accélérer","serrer à droite si nécessaire"],[1,2],"Accélérer pendant qu'on me dépasse est interdit et dangereux."],
+["En dépassant un camion par vent de côté, je m'attends :",["à un écart quand je sors de son abri","à une moto plus stable"],[0],"Le camion coupe le vent. En arrivant à l'avant, la moto reçoit la rafale d'un coup."]]},
+
+{id:'s7',ic:'🛣️',t:"Autoroute et inter-files",fi:[
+["Entrer sur l'autoroute","J'accélère sur la voie d'insertion pour atteindre la vitesse du trafic. Je cède le passage, je mets le clignotant et je contrôle l'angle mort."],
+["Circuler","Je roule à droite et je n'utilise les autres voies que pour dépasser. La bande d'arrêt d'urgence est interdite à la circulation, même dans un bouchon."],
+["Repère de distance","Entre moi et le véhicule devant, je laisse au moins deux traits de la bande d'arrêt d'urgence."],
+["Inter-files : où ?","Sur autoroute ou route limitée à 70 km/h ou plus, avec chaussées séparées par un terre-plein et au moins 2 voies dans mon sens. Uniquement quand la circulation est dense, en files continues sur toutes les voies, et entre les deux voies les plus à gauche."],
+["Inter-files : comment ?","50 km/h maximum, et 30 km/h si une des files est à l'arrêt. Interdit de dépasser un autre véhicule en inter-files. Interdit s'il y a des travaux, de la neige ou du verglas. Je reprends ma place dès que le trafic redevient fluide."],
+["Corridor de sécurité","À l'approche d'un véhicule arrêté sur le bord avec ses feux de détresse, ou d'un véhicule d'intervention, je ralentis et je change de voie si c'est possible."]],
+me:[["Vitesse maximale en inter-files ?","50 km/h"],["Inter-files, une file à l'arrêt ?","30 km/h"],["Entre quelles voies ?","Les deux plus à gauche"],["Sanction si je ne respecte pas les règles ?","135 € et 3 points"],["Repère de distance sur autoroute ?","2 traits de bande d'arrêt d'urgence"]],
+q:[
+["En inter-files, les files voisines avancent lentement. Ma vitesse maximale est de :",["30 km/h","50 km/h","70 km/h"],[1],"50 km/h au maximum, et 30 km/h dès qu'une des files est arrêtée."],
+["En inter-files, une des deux files est à l'arrêt :",["je roule à 30 km/h maximum","je roule à 50 km/h maximum"],[0],"La limite descend à 30 km/h : une portière ou un changement de file peut surprendre."],
+["La circulation inter-files est autorisée :",["entre les deux voies les plus à gauche","en ville dans une rue à 50 km/h","quand les files sont denses et continues"],[0,2],"Elle est réservée aux grands axes à chaussées séparées, en trafic dense."],
+["Des travaux sont en cours sur la chaussée :",["l'inter-files est interdite","l'inter-files est autorisée à 30 km/h"],[0],"Elle est interdite en présence de travaux, de neige ou de verglas."],
+["Sur la voie d'insertion :",["j'accélère pour m'adapter au trafic","je cède le passage","je suis prioritaire"],[0,1],"Les usagers déjà sur l'autoroute ont la priorité."],
+["Bouchon sur autoroute. La bande d'arrêt d'urgence :",["m'est interdite","est autorisée aux motos à 30 km/h"],[0],"Elle est réservée aux urgences et aux secours."],
+["Un véhicule est arrêté sur le bord, feux de détresse allumés :",["je ralentis","je change de voie si c'est possible","je garde mon allure et ma voie"],[0,1],"C'est la règle du corridor de sécurité."],
+["Un motard me rattrape alors que je suis en inter-files :",["il peut me dépasser entre les files","il n'a pas le droit de me dépasser entre les files","je me rabats dès que possible pour le laisser passer"],[1,2],"Le dépassement en inter-files est interdit. Se rabattre quand il y a la place évite la pression."]]},
+
+{id:'s8',ic:'↪️',t:"Virages et trajectoire de sécurité",art2:'virages',fi:[
+["Les 4 temps","1. Je ralentis avant le virage. 2. Je me place à l'extérieur, dans ma voie. 3. Je regarde loin, vers la sortie. 4. Je me replace quand la sortie est visible et dégagée, puis j'accélère progressivement."],
+["Virage à gauche","J'entre près du bord droit de ma voie. Je vois plus loin et je reste loin des véhicules d'en face."],
+["Virage à droite","J'entre du côté gauche de ma voie, sans m'approcher trop de l'axe médian : mon buste ou ma tête ne doit pas dépasser sur la voie d'en face."],
+["Pourquoi pas la corde ?","Couper tôt vers l'intérieur réduit la vue et oblige à élargir en sortie, vers la voie d'en face ou le bas-côté. La trajectoire de sécurité n'est pas une trajectoire de circuit."],
+["Le regard guide la moto","On va où on regarde. Si je fixe l'obstacle, je me dirige dessus. Je tourne la tête vers la sortie."],
+["Le contre-braquage","Au-dessus de 30 à 40 km/h environ, j'appuie sur la poignée du côté où je veux aller : poignée droite pour tourner à droite."]],
+me:[["Entrée d'un virage à gauche ?","Bord droit de ma voie"],["Entrée d'un virage à droite ?","Côté gauche de ma voie, sans mordre l'axe"],["Quand freiner ?","Avant le virage, moto droite"],["Où regarder ?","Loin, vers la sortie"],["Contre-braquage vers la droite ?","Je pousse la poignée droite"]],
+q:[
+["J'aborde un virage à gauche. Je me place :",["près du bord droit de ma voie","près de l'axe médian","au milieu"],[0],"Je gagne en visibilité et je m'éloigne des véhicules d'en face."],
+["J'aborde un virage à droite. Je me place :",["au bord droit de ma voie","du côté gauche de ma voie, sans dépasser l'axe"],[1],"Je vois plus loin dans le virage, tout en gardant une marge avec l'axe."],
+["Le freinage principal se fait :",["avant le virage","au milieu du virage","en sortie"],[0],"Moto droite, toute l'adhérence est disponible pour freiner."],
+["Dans un virage, mon regard se porte :",["juste devant la roue","loin, vers la sortie","sur le bas-côté"],[1],"La moto suit le regard. Regarder loin stabilise aussi la trajectoire."],
+["À 70 km/h, pour incliner la moto à droite :",["je pousse sur la poignée droite","je tire sur la poignée droite"],[0],"C'est le contre-braquage : pousser à droite fait pencher à droite."],
+["Je me replace vers l'intérieur du virage :",["dès l'entrée","quand je vois la sortie dégagée"],[1],"Avant cela, un obstacle ou un virage qui se referme peut être caché."],
+["Le virage se referme plus que prévu :",["je regarde la sortie et j'incline davantage","je bloque la roue avant","je fixe le bas-côté"],[0],"À allure modérée, il reste de l'angle. Freiner fort sur l'angle peut faire chuter ou redresser la moto."],
+["La trajectoire de sécurité vise d'abord à :",["passer le plus vite possible","voir et garder une marge"],[1],"Elle reste toujours dans ma voie et privilégie la visibilité."]]},
+
+{id:'s9',ic:'🛞',t:"Freinage et adhérence",fi:[
+["Deux freins, deux rôles","Le frein avant, au levier droit, fournit l'essentiel du ralentissement : environ 70 % sur route sèche. Le frein arrière, au pied droit, complète et stabilise. J'utilise les deux ensemble."],
+["Transfert de charge","Au freinage, le poids passe sur l'avant. La roue avant adhère mieux, l'arrière s'allège et peut se bloquer. Je serre progressivement, puis fort."],
+["Freinage d'urgence","Moto droite, regard loin, les deux freins, pression progressive puis maximale. Je débraye à la fin pour ne pas caler, et je me tiens prêt à repartir."],
+["L'ABS","Il évite le blocage des roues et aide à garder l'équilibre. Il ne supprime pas les lois de la physique : la distance reste longue sur sol glissant, et il ne garantit rien sur l'angle."],
+["Ce qui glisse","Premières minutes de pluie, feuilles, gravillons, gazole, bandes blanches, plaques, pavés, rails, verglas à l'ombre ou sur les ponts."],
+["Le frein moteur","Je relâche les gaz ou je rétrograde pour ralentir. Attention : le feu stop ne s'allume pas toujours. J'effleure le frein pour prévenir ceux qui suivent."],
+["Pneus neufs","Ils sont glissants au début. Je roule doucement sur les 100 à 200 premiers kilomètres."]],
+me:[["Quel frein est le plus efficace ?","L'avant (environ 70 % sur sec)"],["Freinage d'urgence ?","Moto droite, deux freins, progressif puis fort"],["Rôle de l'ABS ?","Éviter le blocage des roues"],["Moment le plus glissant de la pluie ?","Les premières minutes"],["Problème du frein moteur ?","Le feu stop ne s'allume pas toujours"]],
+q:[
+["Sur route sèche, l'essentiel du freinage vient :",["du frein avant","du frein arrière","des deux à égalité"],[0],"Le poids se reporte sur l'avant, qui peut freiner plus fort."],
+["En freinage d'urgence, je dois :",["garder la moto droite","utiliser les deux freins","fixer l'obstacle"],[0,1],"Regarder loin ou vers l'échappatoire aide à garder l'équilibre."],
+["L'ABS :",["évite le blocage des roues","permet de freiner à fond sur l'angle sans risque","raccourcit toujours la distance d'arrêt"],[0],"Il aide à rester stable. Il ne crée pas d'adhérence."],
+["La chaussée est particulièrement glissante :",["dès les premières minutes de pluie","seulement après une heure de pluie"],[0],"L'eau se mélange à la poussière et aux dépôts gras avant de les rincer."],
+["Je ralentis seulement au frein moteur :",["mon feu stop peut rester éteint","celui qui me suit peut être surpris"],[0,1],"Effleurer le frein allume le feu stop et prévient."],
+["Je viens de monter des pneus neufs :",["l'adhérence est maximale tout de suite","je roule doucement sur les premiers kilomètres"],[1],"La surface doit s'user légèrement avant d'offrir toute son adhérence."],
+["Pour franchir des rails de tramway, je cherche à :",["les croiser le plus perpendiculairement possible","les longer de très près","éviter de freiner dessus"],[0,2],"Une roue peut se coincer dans le rail ou glisser sur le métal."],
+["Au freinage, le transfert de charge :",["alourdit l'avant","allège l'arrière","n'existe pas à moto"],[0,1],"C'est pourquoi la roue arrière se bloque plus facilement si je freine trop fort avec elle."]]},
+
+{id:'s10',ic:'🔧',t:"Mécanique et vérifications",fi:[
+["Avant chaque départ","Pneus, freins, éclairage et clignotants, niveaux, absence de fuite, tension de chaîne, rétroviseurs réglés, béquille repliée."],
+["Les pneus","Pression à vérifier à froid, au moins une fois par mois et avant un long trajet. On l'augmente avec un passager ou des bagages, selon le manuel. Si le témoin d'usure est atteint, on change le pneu."],
+["La chaîne","Elle doit être graissée et avoir le jeu indiqué par le constructeur. Trop tendue, elle s'use et force. Trop lâche, elle peut sauter et bloquer la roue. La vérification se fait moteur arrêté."],
+["Les freins","Plaquettes, niveau de liquide, fermeté du levier. Un levier mou peut signaler de l'air dans le circuit : je ne roule pas avant contrôle."],
+["Les niveaux","Huile : moto droite, sur sol plat, en suivant le manuel. Le liquide de refroidissement se contrôle moteur froid : ouvrir à chaud peut brûler gravement."],
+["Les voyants","Rouge : je m'arrête dès que possible en sécurité. Voyant de pression d'huile allumé en roulant : j'arrête le moteur, sinon il casse."],
+["L'éclairage","À moto, le feu de croisement (ou les feux de jour) est allumé aussi en journée."]],
+me:[["Pression des pneus : quand ?","À froid, chaque mois et avant un long trajet"],["Avec passager, la pression ?","À augmenter selon le manuel"],["Chaîne trop lâche ?","Elle peut sauter et bloquer la roue"],["Levier de frein mou ?","Air possible dans le circuit : ne pas rouler"],["Voyant d'huile rouge ?","J'arrête le moteur dès que possible"],["Contrôle technique ?","Avant les 5 ans de la moto, puis tous les 3 ans"]],
+q:[
+["Je contrôle la pression des pneus :",["à froid","après une heure de route","avant un long trajet"],[0,2],"À chaud, la pression monte et la mesure est faussée."],
+["Je pars avec un passager et des bagages. La pression des pneus :",["reste inchangée","est à adapter selon le manuel","doit être diminuée"],[1],"La charge écrase le pneu : il faut en général augmenter la pression."],
+["Une chaîne trop détendue peut :",["sauter","bloquer la roue arrière","améliorer le confort sans risque"],[0,1],"Une chaîne qui saute peut provoquer une chute."],
+["Le levier de frein avant devient mou :",["c'est normal quand il fait froid","il peut y avoir de l'air dans le circuit","je fais contrôler avant de rouler"],[1,2],"Le freinage peut disparaître. On ne prend pas la route."],
+["Le voyant rouge de pression d'huile s'allume en roulant :",["je termine mon trajet doucement","je m'arrête en sécurité et je coupe le moteur"],[1],"Sans lubrification, le moteur peut casser ou se bloquer en quelques instants."],
+["Moteur chaud, j'ouvre le bouchon du circuit de refroidissement :",["c'est sans danger","je risque une brûlure grave"],[1],"Le liquide est brûlant et sous pression. On attend le refroidissement complet."],
+["À moto, en plein jour :",["je roule sans éclairage","mon feu de croisement ou mes feux de jour sont allumés"],[1],"C'est obligatoire et cela aide les autres à me voir."],
+["Le premier contrôle technique d'une moto se fait :",["avant ses 5 ans","avant ses 10 ans","seulement en cas de vente"],[0],"Puis tous les 3 ans. Pour vendre une moto de plus de 5 ans, il faut un contrôle récent."]]},
+
+{id:'s11',ic:'⚖️',t:"Équilibre, passager et bagages",fi:[
+["L'effet gyroscopique","Des roues qui tournent vite stabilisent la moto. À partir de 30 à 40 km/h environ, elle tient presque seule. À basse vitesse, l'équilibre dépend du regard, de l'embrayage et d'un léger frein arrière."],
+["Manœuvrer à basse vitesse","Regard loin vers où je vais, filet de gaz, embrayage au point de patinage, frein arrière doux. J'évite le frein avant guidon tourné : c'est la chute à l'arrêt."],
+["Avec un passager","Le centre de gravité monte et recule. La direction s'allège, le freinage s'allonge, les accélérations baissent. J'anticipe plus et je roule plus souplement."],
+["Ce que doit faire le passager","Monter et descendre à mon signal, se tenir, garder les pieds sur les repose-pieds, accompagner la moto en virage sans se pencher à l'opposé."],
+["Les enfants","La loi ne fixe pas d'âge minimum, mais la Sécurité routière déconseille avant 8 ans. Avant 5 ans, ou si les pieds n'atteignent pas les repose-pieds, un siège adapté avec système de retenue est obligatoire."],
+["Les bagages","Lourd en bas et près du centre, poids équilibré à droite et à gauche, tout bien attaché. Peu de poids dans le top-case. Je respecte le poids maximal du constructeur."]],
+me:[["Vitesse où la moto se stabilise ?","30 à 40 km/h environ"],["À basse vitesse, quel frein ?","L'arrière, doucement"],["Effet du passager sur le freinage ?","Distance plus longue"],["Où placer le lourd ?","En bas, près du centre"],["Enfant de moins de 5 ans ?","Siège adapté avec retenue obligatoire"]],
+q:[
+["L'effet gyroscopique :",["stabilise la moto quand elle roule assez vite","est maximal à l'arrêt"],[0],"Il vient de la rotation des roues : pas de rotation, pas d'effet."],
+["Pour faire demi-tour à très basse vitesse, je :",["regarde loin vers la sortie","fais patiner l'embrayage","freine de l'avant guidon braqué"],[0,1],"Le frein avant guidon tourné déséquilibre la moto. J'utilise doucement l'arrière."],
+["Avec un passager, ma moto :",["freine sur une plus longue distance","accélère moins bien","est plus légère de l'avant"],[0,1,2],"Le poids recule et augmente. J'allonge mes distances."],
+["En virage, mon passager doit :",["se pencher à l'opposé","accompagner le mouvement de la moto"],[1],"S'il se redresse, il perturbe la trajectoire."],
+["Mes objets les plus lourds se placent :",["tout en haut du top-case","en bas et près du centre de la moto"],[1],"Du poids en hauteur et à l'arrière rend la moto instable."],
+["Un enfant de 4 ans comme passager :",["doit être dans un siège adapté avec retenue","peut s'asseoir devant le conducteur","doit porter casque et gants"],[0,2],"C'est légal dans ces conditions, mais déconseillé avant 8 ans."],
+["Ma moto est chargée d'un seul côté :",["c'est sans effet","elle peut tirer de ce côté"],[1],"On équilibre toujours les valises droite et gauche."],
+["Je peux transporter un passager si la moto a :",["une place prévue pour lui","des repose-pieds pour le passager","une poignée ou une sangle de maintien"],[0,1,2],"Le nombre de places figure aussi sur le certificat d'immatriculation."]]},
+
+{id:'s12',ic:'👀',t:"Partager la route",fi:[
+["Pourquoi on ne me voit pas","Une moto est étroite, se cache derrière un montant de pare-brise et paraît plus loin et plus lente qu'elle n'est. L'accident classique : une voiture tourne à gauche ou sort d'un carrefour devant la moto."],
+["Me rendre visible","Je me place là où on peut me voir, j'évite de rester dans un angle mort et je ralentis aux intersections, prêt à freiner. Chercher le regard d'un conducteur aide, mais ne garantit pas qu'il m'ait vu."],
+["Les poids lourds","Ils ont des angles morts devant, derrière et des deux côtés, surtout à droite. Si je ne vois pas les rétroviseurs, le chauffeur ne me voit pas. Je ne me glisse jamais à droite d'un camion qui peut tourner."],
+["Les piétons","Je cède le passage à un piéton engagé, ou qui montre clairement qu'il veut traverser. En zone de rencontre, limitée à 20 km/h, il est prioritaire partout."],
+["Les cyclistes","En zone 30, une rue à sens unique est en général ouverte aux vélos dans les deux sens. Le sas devant les feux leur est réservé : je n'y entre pas."],
+["Voies réservées et trottoirs","Voies de bus et pistes cyclables sont interdites aux motos, sauf autorisation locale. Se garer sur un trottoir est interdit, hors emplacement prévu."],
+["En groupe","On roule en quinconce, avec un intervalle de sécurité, et chacun prend son virage dans sa propre trajectoire."]],
+me:[["Accident classique ?","Voiture qui tourne à gauche ou sort devant la moto"],["Je ne vois pas les rétros du camion ?","Le chauffeur ne me voit pas"],["Zone de rencontre ?","20 km/h, piétons prioritaires"],["Zone 30 à sens unique ?","Vélos possibles à contresens"],["Rouler en groupe ?","En quinconce"]],
+q:[
+["Une voiture d'en face attend pour tourner à gauche :",["elle peut mal évaluer ma vitesse","je me prépare à freiner","je suis prioritaire, je garde mon allure sans précaution"],[0,1],"Une moto paraît plus lente et plus loin. Être prioritaire n'évite pas le choc."],
+["Je suis arrêté à droite d'un camion au feu :",["le chauffeur me voit forcément","je suis dans un angle mort très dangereux"],[1],"S'il tourne à droite, il peut me coincer. Je reste derrière lui."],
+["Le sas vélo devant un feu :",["est autorisé aux motos","est réservé aux cyclistes"],[1],"Je m'arrête à la première ligne."],
+["Dans une zone de rencontre :",["la vitesse est limitée à 20 km/h","les piétons sont prioritaires","la vitesse est limitée à 30 km/h"],[0,1],"Les piétons peuvent y marcher sur la chaussée."],
+["Un piéton montre clairement qu'il veut traverser :",["je le laisse passer","je passe car il n'est pas engagé"],[0],"Je dois céder dès qu'il manifeste clairement son intention."],
+["En groupe, les motos roulent :",["côte à côte","en quinconce","avec un intervalle de sécurité"],[1,2],"Chacun garde de la visibilité et de la place pour freiner ou s'écarter."],
+["Je longe une file de voitures en stationnement. Je crains :",["une ouverture de portière","un piéton qui surgit","un véhicule qui démarre"],[0,1,2],"Je garde un écart latéral et je modère l'allure."],
+["Je gare ma moto sur un trottoir sans emplacement prévu :",["c'est toléré par la loi","c'est interdit"],[1],"C'est verbalisable, même si la moto gêne peu."]]},
+
+{id:'s13',ic:'🧠',t:"Le conducteur : alcool, fatigue, téléphone",fi:[
+["Alcool : la limite","Moins de 0,5 g par litre de sang, et moins de 0,2 g en permis probatoire, soit en pratique zéro verre. À partir de 0,8 g, c'est un délit."],
+["Élimination","Un verre servi au bar apporte environ 0,20 à 0,25 g/L. Le corps élimine 0,10 à 0,15 g/L par heure. Café, douche ou repas n'accélèrent rien."],
+["Stupéfiants","Aucune quantité n'est tolérée. Les tests peuvent rester positifs bien après la disparition des effets."],
+["Médicaments","Pictogrammes : niveau 1 (jaune), soyez prudent. Niveau 2 (orange), soyez très prudent et demandez un avis médical. Niveau 3 (rouge), ne conduisez pas."],
+["Fatigue et froid","Pause au moins toutes les 2 heures, et dès les premiers signes : bâillements, paupières lourdes, mauvais réflexes. Le froid et le vent fatiguent et engourdissent les doigts."],
+["Téléphone et musique","Téléphone tenu en main et écouteurs sont interdits : 135 € et 3 points. Un intercom intégré au casque, sans rien dans l'oreille, est admis."],
+["La vue et la vitesse","Plus je roule vite, plus mon champ de vision se rétrécit : environ 100° à 40 km/h, 30° à 130 km/h."]],
+me:[["Limite d'alcool générale ?","0,5 g/L (on doit être en dessous)"],["Limite en permis probatoire ?","0,2 g/L, soit zéro verre"],["Seuil du délit ?","0,8 g/L"],["Élimination ?","0,10 à 0,15 g/L par heure"],["Pause ?","Toutes les 2 heures au moins"],["Écouteurs ou téléphone en main ?","135 € et 3 points"],["Médicament niveau 3 rouge ?","Ne pas conduire"]],
+q:[
+["En permis probatoire, la limite d'alcool est de :",["0,2 g/L de sang","0,5 g/L de sang","0,8 g/L de sang"],[0],"Un seul verre peut suffire à l'atteindre."],
+["Pour éliminer l'alcool plus vite :",["je bois du café","je mange","rien n'accélère, il faut du temps"],[2],"0,10 à 0,15 g/L par heure, quoi qu'on fasse."],
+["À moto, je peux utiliser :",["des écouteurs dans les oreilles","un intercom intégré au casque","mon téléphone à la main à l'arrêt au feu"],[1],"Au feu, on est toujours en circulation : le téléphone en main reste interdit."],
+["Mon médicament porte un pictogramme rouge de niveau 3 :",["je conduis prudemment","je ne conduis pas"],[1],"Le niveau 3 déconseille totalement la conduite."],
+["Quels signes montrent la fatigue ?",["Je bâille","Mes paupières piquent","J'ai du mal à tenir ma trajectoire"],[0,1,2],"Dès les premiers signes, je m'arrête. Une sieste de 15 à 20 minutes aide."],
+["Sur un long trajet, je fais une pause au moins :",["toutes les 2 heures","toutes les 4 heures"],[0],"À moto, le vent, le bruit et la concentration fatiguent plus vite."],
+["Quand ma vitesse augmente, mon champ de vision :",["s'élargit","se rétrécit"],[1],"Je repère moins bien ce qui arrive sur les côtés."],
+["J'ai fumé du cannabis hier soir et je me sens bien :",["je ne risque plus rien","le dépistage peut être positif","mes capacités peuvent encore être réduites"],[1,2],"Il n'y a pas de seuil toléré, et la détection dure plus longtemps que la sensation."]]},
+
+{id:'s14',ic:'📄',t:"Papiers, assurance et sanctions",fi:[
+["À présenter lors d'un contrôle","Permis de conduire et certificat d'immatriculation. Depuis avril 2024, plus de carte verte ni de vignette à afficher : les forces de l'ordre consultent le fichier des véhicules assurés."],
+["L'assurance","La responsabilité civile est obligatoire, même si la moto ne roule pas. Elle couvre les dommages causés aux autres, passager compris. Mes propres blessures demandent une garantie du conducteur, à vérifier dans le contrat."],
+["Accident","Je remplis un constat et je l'envoie à l'assureur sous 5 jours ouvrés. En cas de vol : plainte et déclaration sous 2 jours ouvrés."],
+["Les points","12 points, 6 au départ d'un permis probatoire. Un stage rend jusqu'à 4 points, une fois par an au maximum."],
+["Les délits","Alcool à partir de 0,8 g/L, stupéfiants, conduite sans permis ou sans assurance, délit de fuite, refus d'obtempérer. Et, depuis le 29 décembre 2025, tout excès de vitesse de 50 km/h ou plus."],
+["Acheter une moto","Je demande le certificat d'immatriculation à mon nom dans le mois. Après un déménagement, je signale ma nouvelle adresse dans le mois aussi."],
+["La plaque","Lisible, propre, non inclinable et au format moto de 21 × 13 cm."]],
+me:[["Assurance minimale ?","Responsabilité civile (au tiers)"],["Délai pour envoyer le constat ?","5 jours ouvrés"],["Délai pour déclarer un vol ?","2 jours ouvrés"],["Stage : combien de points ?","4 maximum, une fois par an"],["Excès de 50 km/h ou plus ?","Délit"],["Carte grise après achat ?","1 mois"]],
+q:[
+["L'assurance obligatoire d'une moto couvre :",["les dommages causés aux autres","mes propres blessures dans tous les cas"],[0],"Mes blessures ne sont couvertes que si j'ai une garantie du conducteur."],
+["Lors d'un contrôle, je présente :",["mon permis de conduire","le certificat d'immatriculation","la carte verte d'assurance"],[0,1],"La carte verte n'existe plus depuis avril 2024 : l'assurance se vérifie dans un fichier."],
+["Après un accident matériel, j'envoie le constat sous :",["5 jours ouvrés","15 jours","1 mois"],[0],"Pour un vol, le délai est plus court : 2 jours ouvrés."],
+["Je suis contrôlé à 105 km/h retenus en agglomération (limite 50) :",["c'est une simple contravention","c'est un délit"],[1],"L'excès dépasse 50 km/h : c'est un délit dès la première fois."],
+["Un stage de sensibilisation permet de récupérer au maximum :",["2 points","4 points","6 points"],[1],"Une fois par an, et sans dépasser le plafond du permis."],
+["Ma moto reste au garage sans rouler :",["je peux arrêter de l'assurer","elle doit rester assurée au moins au tiers"],[1],"L'obligation existe tant que le véhicule est en état de circuler."],
+["Je provoque un petit accrochage et je pars sans laisser mes coordonnées :",["c'est un délit de fuite","ce n'est rien si les dégâts sont légers"],[0],"Même pour des dégâts matériels, je dois m'arrêter et m'identifier."],
+["J'achète une moto d'occasion. Le certificat d'immatriculation doit être à mon nom sous :",["1 mois","3 mois","1 an"],[0],"La démarche se fait en ligne."]]},
+
+{id:'s15',ic:'🚑',t:"Secours et environnement",fi:[
+["Protéger, alerter, secourir","D'abord éviter un second accident : je me gare à l'abri, j'enfile mon gilet et je signale. Ensuite j'alerte. Enfin je secours, sans me mettre en danger."],
+["Les numéros","15 SAMU, 18 pompiers, 17 police, 112 partout en Europe, 114 par SMS pour les personnes sourdes ou malentendantes. Je donne le lieu précis, le nombre de victimes et leur état. Je ne raccroche pas en premier."],
+["Un motard à terre","Je ne lui retire pas son casque, sauf nécessité vitale indiquée par les secours. Je ne le déplace pas, sauf danger immédiat. J'ouvre l'écran, je lui parle et je le couvre. Je ne lui donne ni à boire ni à manger."],
+["Les gestes qui sauvent","Saignement abondant : j'appuie fort sur la plaie, directement ou avec un tissu. Pas de respiration : massage cardiaque de 100 à 120 compressions par minute et défibrillateur. Le mieux est de suivre une formation PSC."],
+["Panne sur autoroute","Gilet, moto le plus à droite possible, je passe derrière la glissière et j'utilise la borne d'appel ou le 112. Je ne reste jamais près de la chaussée."],
+["Écoconduite","Allure souple, anticipation, pneus bien gonflés, entretien régulier. Un pot non homologué est interdit : bruit, pollution et amende. Huiles et batteries vont en déchetterie."]],
+me:[["Les 3 étapes ?","Protéger, alerter, secourir"],["Numéro européen ?","112"],["Par SMS ?","114"],["Casque d'un motard blessé ?","On ne le retire pas, sauf urgence vitale guidée par les secours"],["Saignement abondant ?","Appuyer fort sur la plaie"],["Rythme du massage cardiaque ?","100 à 120 par minute"]],
+q:[
+["J'arrive le premier sur un accident. Ma première action :",["protéger la zone","déplacer les blessés","prendre des photos"],[0],"Un second accident ferait d'autres victimes."],
+["Un motard blessé est au sol, conscient, casque sur la tête :",["je lui retire son casque pour qu'il respire","je lui laisse son casque et j'ouvre l'écran"],[1],"Retirer le casque peut aggraver une blessure de la colonne."],
+["Je peux alerter les secours en composant :",["le 112","le 15","le 18"],[0,1,2],"Les trois permettent d'obtenir de l'aide. Le 112 fonctionne dans toute l'Europe."],
+["Une victime saigne abondamment du bras :",["j'appuie fort sur la plaie","je rince à l'eau et j'attends"],[0],"La compression directe est le geste prioritaire, avec l'appel aux secours."],
+["En appelant les secours, je précise :",["le lieu exact","le nombre et l'état des victimes","qui est responsable"],[0,1],"J'attends qu'on me dise de raccrocher."],
+["En panne sur autoroute, je me place :",["à côté de ma moto","derrière la glissière de sécurité"],[1],"Avec le gilet, le plus loin possible de la chaussée."],
+["Pour consommer moins, je :",["anticipe et roule souplement","vérifie la pression des pneus","fais chauffer longtemps le moteur à l'arrêt"],[0,1],"Il vaut mieux partir doucement que laisser tourner à l'arrêt."],
+["Monter un pot d'échappement non homologué :",["est autorisé en journée","est interdit"],[1],"Il augmente le bruit et la pollution, et peut entraîner une amende."]]}
+];
+/* Questions supplémentaires du code moto */
+const MOTO_PLUS={
+s1:[
+["L'examen pratique du permis moto comprend :",["une épreuve sur plateau, hors circulation","une épreuve en circulation","une épreuve de mécanique"],[0,1],"Le plateau vient en premier, puis la circulation."],
+["À partir de quel âge peut-on passer le permis A2 ?",["16 ans","18 ans","21 ans"],[1],"16 ans pour l'A1, 18 ans pour l'A2."],
+["Le jour de l'épreuve théorique, je dois présenter :",["une pièce d'identité valide","ma convocation","mon attestation d'assurance"],[0,1],"Sans pièce d'identité valide, l'accès est refusé."],
+["Je viens d'obtenir l'A2. Je peux conduire :",["une moto de 35 kW","une 125","une moto de 70 kW"],[0,1],"L'A2 couvre aussi les motos plus légères, mais rien au-delà de 35 kW."],
+["Le permis A1 autorise :",["une 125 de 11 kW maximum","une 500 bridée"],[0],"125 cm³ et 11 kW au maximum."],
+["J'échoue à l'épreuve théorique :",["je peux la repasser","je perds définitivement mon dossier","je dois attendre un an"],[0],"Il faut seulement respecter un court délai et réserver une nouvelle date."],
+["Dans une question vidéo, je :",["réponds dès les premières secondes","regarde jusqu'à la fin avant de répondre"],[1],"L'indice important arrive souvent à la fin de la séquence."],
+["Une question comporte deux bonnes réponses et je n'en coche qu'une :",["j'ai la moitié du point","la réponse est comptée fausse"],[1],"Il faut toutes les bonnes réponses, et seulement elles."]],
+s2:[
+["Quand il pleut, je privilégie :",["une tenue étanche","des éléments réfléchissants","des chaussures en toile"],[0,1],"Être mouillé refroidit, fatigue et ralentit les réactions."],
+["Mon écran de casque est rayé :",["je le garde, c'est seulement esthétique","je le remplace"],[1],"Les rayures créent des reflets gênants, surtout de nuit et face au soleil."],
+["Un casque non attaché :",["est considéré comme non porté","reste efficace s'il est serré"],[0],"Il s'arrache au premier choc. L'attacher est obligatoire."],
+["L'airbag moto :",["est obligatoire","est recommandé","protège le thorax et le dos selon les modèles"],[1,2],"Il complète l'équipement, il ne remplace ni le casque ni les gants."],
+["En plein été, je roule :",["en tee-shirt, il fait trop chaud","avec un équipement ventilé et protecteur"],[1],"Il existe des blousons d'été. La peau brûle au contact du bitume à toute saison."],
+["Je peux laver l'écran de mon casque avec :",["de l'eau et un chiffon doux","un solvant","une éponge abrasive"],[0],"Les solvants peuvent abîmer l'écran et la coque."],
+["Les protections dorsales :",["peuvent être intégrées au blouson","limitent les blessures en cas de chute","sont inutiles en ville"],[0,1],"Beaucoup de chutes ont lieu en ville, à faible vitesse."],
+["De nuit, pour être mieux vu :",["je choisis du noir intégral","je porte des éléments réfléchissants"],[1],"Le réfléchissant renvoie la lumière des phares de très loin."]],
+s3:[
+["Ce panneau m'indique :",["que je ne peux pas entrer dans cette rue","que le stationnement est interdit"],[0],"Sens interdit : aucun véhicule n'entre par ce côté, sauf exception indiquée.",'sensint'],
+["Ce panneau annonce :",["un virage à droite","une obligation de tourner à droite"],[0],"C'est un panneau de danger : il annonce, il n'oblige pas.",'virage'],
+["Un panneau placé sous un autre, appelé panonceau :",["précise le panneau principal","annule le panneau principal"],[0],"Il peut préciser une distance, une étendue ou une catégorie de véhicules."],
+["Un panonceau représentant une moto sous un panneau signifie que le panneau :",["concerne les motos","ne concerne pas les motos"],[0],"La règle ne s'applique alors qu'à la catégorie représentée."],
+["Un panneau carré bleu avec un P indique :",["un parking","un passage piéton"],[0],"Les carrés bleus donnent une information."],
+["La fin d'une interdiction est en général signalée par :",["un panneau rond à fond blanc barré de noir","un triangle rouge"],[0],"Sans ce panneau, l'interdiction prend souvent fin à la prochaine intersection."],
+["Après ce panneau, à la prochaine intersection, un véhicule vient de droite :",["je lui cède le passage","il me cède le passage"],[0],"La croix annonce une priorité à droite.",'pdroite'],
+["À ce panneau :",["je m'arrête complètement","je cède le passage des deux côtés","je peux passer sans m'arrêter si je suis seul"],[0,1],"Arrêt complet, puis je repars quand la voie est libre.",'stop']],
+s4:[
+["Un véhicule de police arrive, sirène et gyrophare en marche :",["je facilite son passage","je garde ma priorité au feu vert","je ralentis et je me range"],[0,2],"Les véhicules d'intervention prioritaires en urgence passent avant tous."],
+["Le feu passe à l'orange alors que je suis tout près de la ligne et suivi de près :",["je peux passer si je ne peux pas m'arrêter en sécurité","j'accélère toujours à l'orange"],[0],"L'arrêt est la règle. L'exception vaut seulement si freiner serait dangereux."],
+["Feu rouge avec flèche orange clignotante à droite :",["je peux tourner à droite","je cède le passage aux piétons et aux véhicules","je suis prioritaire"],[0,1],"La flèche autorise le mouvement, mais sans aucune priorité."],
+["Une ligne blanche continue me sépare de la voie d'en face :",["je ne la franchis pas","je peux la franchir pour doubler vite"],[0],"Seul le dépassement d'un cycliste peut permettre de la chevaucher, si c'est sans danger."],
+["Le tramway, par rapport aux autres usagers, est :",["en général prioritaire","soumis à la priorité à droite"],[0],"Il ne peut ni dévier ni s'arrêter rapidement."],
+["Je sors d'un parking privé vers la rue :",["je suis prioritaire si je viens de droite","je cède le passage à tous les usagers"],[1],"Sortir d'un lieu privé, d'un chemin ou d'un stationnement ne donne aucune priorité."],
+["L'intersection est encombrée mais mon feu est vert :",["je m'engage quand même","j'attends de pouvoir la dégager"],[1],"Je n'entre pas si je risque d'y rester bloqué."],
+["Une ligne jaune en zigzag sur la chaussée signale :",["un arrêt de bus","une piste cyclable"],[0],"L'arrêt et le stationnement y sont interdits."]],
+s5:[
+["Sur route mouillée, ma distance de freinage :",["reste la même","double environ"],[1],"Je réduis ma vitesse et j'allonge l'intervalle."],
+["À 130 km/h, un intervalle de 2 secondes représente environ :",["36 m","73 m","130 m"],[1],"À 130 km/h, on parcourt environ 36 m par seconde."],
+["La distance d'arrêt, c'est :",["la distance de freinage seule","la distance de réaction plus la distance de freinage"],[1],"Pendant la réaction, la moto avance encore à pleine vitesse."],
+["Sous la pluie, sur une route à chaussées séparées limitée à 110, je roule au maximum à :",["90 km/h","100 km/h","110 km/h"],[1],"110 par temps sec, 100 sous la pluie."],
+["Un véhicule me suit de trop près :",["j'augmente ma distance avec celui qui me précède","je freine sec pour le prévenir","je facilite son dépassement"],[0,2],"Plus de marge devant me permet de freiner doucement."],
+["En permis probatoire, sur autoroute par temps sec :",["110 km/h","120 km/h","130 km/h"],[0],"80, 100 et 110 selon les routes, à la place de 80, 110 et 130."],
+["La vitesse maximale autorisée est :",["une vitesse à atteindre","une limite, à réduire selon les conditions"],[1],"Virage, trafic, météo ou visibilité peuvent imposer de rouler bien moins vite."],
+["À l'approche d'une école à l'heure de la sortie :",["je ralentis nettement","je garde 50 km/h, c'est autorisé"],[0],"Un enfant peut traverser sans regarder."]],
+s6:[
+["Après avoir dépassé, je me rabats :",["dès que je suis devant","quand je vois le véhicule dépassé dans mon rétroviseur"],[1],"Je me rabats progressivement, sans lui couper la route."],
+["Je dépasse, mais un véhicule arrive en face trop vite :",["j'abandonne et je me rabats derrière","j'accélère quoi qu'il arrive"],[0],"Je garde toujours une place où revenir."],
+["Le clignotant d'une moto :",["s'arrête souvent seul, comme en voiture","doit être coupé à la main sur beaucoup de modèles"],[1],"Un clignotant oublié peut tromper un conducteur qui attend pour s'engager."],
+["Ces lieux demandent de renoncer au dépassement :",["un sommet de côte","un virage sans visibilité","un passage piéton où quelqu'un traverse"],[0,1,2],"Dans les trois cas, un danger peut être caché."],
+["Je suis derrière un camion et je veux le dépasser. Je me place :",["collé à l'arrière","en retrait et décalé pour voir et être vu"],[1],"Collé, je ne vois rien et le chauffeur non plus."],
+["Sur une route étroite, je croise un gros véhicule :",["je ralentis","je serre à droite sans toucher le bas-côté","je me place au centre"],[0,1],"Le bas-côté est souvent meuble ou couvert de gravillons."],
+["Mes rétroviseurs :",["suffisent pour voir tout autour de moi","laissent des angles morts"],[1],"D'où le contrôle direct en tournant la tête."],
+["Dans un trafic dense, je zigzague entre les voitures :",["c'est dangereux et sanctionnable","c'est l'avantage de la moto"],[0],"Les conducteurs ne peuvent pas prévoir des changements de voie répétés."]],
+s7:[
+["Je manque ma sortie d'autoroute :",["je recule sur la bande d'arrêt d'urgence","je continue jusqu'à la sortie suivante"],[1],"Marche arrière et demi-tour sont strictement interdits sur autoroute."],
+["Pour quitter l'autoroute :",["je ralentis franchement avant la voie de sortie","je mets le clignotant et je ralentis sur la voie de décélération"],[1],"Ralentir sur la voie principale surprend ceux qui suivent."],
+["Dépasser un camion sur autoroute par vent fort demande :",["de tenir fermement le guidon","de s'attendre à une rafale à l'avant du camion","de lâcher une main"],[0,1],"Le camion fait écran, puis le vent revient d'un coup."],
+["Je circule en inter-files. Le trafic redevient fluide :",["je reste entre les files","je reprends une place dans une file"],[1],"La pratique n'est autorisée qu'en circulation dense."],
+["L'inter-files sur une route à double sens sans séparateur est :",["autorisée à 30 km/h","interdite"],[1],"Il faut un terre-plein central et au moins deux voies par sens."],
+["Sur autoroute, je roule par défaut :",["sur la voie de droite","sur la voie du milieu"],[0],"Les autres voies servent à dépasser."],
+["Au péage, à moto, je me méfie :",["des traces d'huile au sol","des véhicules qui changent de file"],[0,1],"La zone est grasse et les trajectoires s'y croisent."],
+["Une longue ligne droite sur autoroute favorise :",["l'hypovigilance","une attention maximale"],[0],"La monotonie endort. Je bouge, je varie mon regard et je fais des pauses."]],
+s8:[
+["En virage, je garde les gaz :",["coupés brutalement","légèrement ouverts et constants"],[1],"Un filet de gaz stabilise la moto. Les à-coups la déséquilibrent."],
+["Je découvre des gravillons en plein virage :",["je freine fort de l'avant","j'évite les gestes brusques et je redresse si j'ai la place"],[1],"Un geste brusque sur sol glissant fait perdre l'adhérence."],
+["Je choisis ma vitesse d'entrée en virage selon :",["ce que je vois","l'état de la chaussée","la vitesse de la moto de devant"],[0,1],"Je dois pouvoir m'arrêter dans la zone que je vois."],
+["Dans un virage à droite, si je me place trop près de l'axe médian :",["ma tête peut dépasser sur l'autre voie","je suis plus en sécurité"],[0],"Penché, le corps déborde plus que les roues."],
+["Un panneau de succession de virages m'incite à :",["ralentir avant le premier","me placer pour chaque virage","couper les virages"],[0,1],"La sortie d'un virage prépare l'entrée du suivant."],
+["Je change de rapport de préférence :",["avant le virage","au milieu du virage"],[0],"Changer de rapport sur l'angle peut provoquer un à-coup sur la roue arrière."],
+["La corde prise trop tôt m'amène :",["à élargir en sortie","à mieux voir"],[0],"Je risque de finir sur la voie d'en face ou sur le bas-côté."],
+["Dans une épingle, à très basse vitesse :",["je regarde la sortie","je regarde ma roue avant"],[0],"Tourner la tête vers la sortie aide la moto à suivre."]],
+s9:[
+["Rouler dans la trace des voitures sous la pluie :",["permet de trouver moins d'eau","augmente toujours le danger"],[0],"Les pneus des voitures chassent l'eau, à condition de garder la distance."],
+["L'aquaplanage est favorisé par :",["une vitesse élevée","des pneus usés","une forte épaisseur d'eau"],[0,1,2],"Le pneu ne touche plus la route. On relâche les gaz sans gestes brusques."],
+["Le verglas se forme surtout :",["sur les ponts","dans les zones d'ombre","en plein soleil l'après-midi"],[0,1],"Ces zones refroidissent vite et restent gelées plus longtemps."],
+["La roue avant se bloque au freinage :",["je relâche puis je reprends progressivement","je serre plus fort"],[0],"Une roue avant bloquée entraîne la chute presque immédiatement."],
+["La roue arrière se bloque :",["elle peut chasser sur le côté","la moto freine mieux"],[0],"Une roue bloquée n'assure plus la stabilité."],
+["En descente longue, je :",["utilise le frein moteur","freine sans arrêt au frein arrière"],[0],"Freiner en continu fait chauffer les freins et leur fait perdre en efficacité."],
+["Freiner sur une bande blanche mouillée :",["peut faire glisser la roue","est sans risque avec des pneus neufs"],[0],"Je freine avant ou après, moto droite."],
+["Pour bien freiner, mes doigts sur le levier :",["serrent progressivement","tirent d'un coup sec"],[0],"Il faut laisser au poids le temps de passer sur l'avant."]],
+s10:[
+["Un pneu sous-gonflé :",["chauffe et s'use plus vite","rend la moto moins précise","améliore la sécurité"],[0,1],"Il augmente aussi la consommation."],
+["Le témoin d'usure du pneu est atteint :",["je change le pneu","je peux finir la saison"],[0],"Le pneu n'évacue plus assez d'eau et n'est plus conforme."],
+["Avant de graisser la chaîne :",["je coupe le moteur","je laisse tourner la roue moteur en marche"],[0],"Des doigts peuvent être arrachés entre la chaîne et la couronne."],
+["Le liquide de frein :",["se remplace périodiquement","ne vieillit jamais"],[0],"Il absorbe l'humidité et perd en efficacité. Le manuel donne la fréquence."],
+["J'oublie de replier la béquille latérale :",["elle peut toucher le sol en virage","c'est sans conséquence"],[0],"Beaucoup de motos coupent le moteur dans ce cas, mais pas toutes."],
+["Une ampoule de feu de croisement est grillée :",["je la remplace rapidement","je roule en plein phare en permanence"],[0],"Le plein phare éblouit les autres. L'éclairage doit toujours être en état."],
+["Mes rétroviseurs se règlent :",["en position de conduite, à l'arrêt","en roulant"],[0],"Je dois voir derrière moi, avec le moins possible de mes coudes."],
+["La sélection habituelle des vitesses est :",["1re en bas, puis les autres en haut","toutes les vitesses en bas"],[0],"Le point mort se trouve entre la 1re et la 2e."]],
+s11:[
+["À l'arrêt, ma moto est très chargée. Le risque principal est :",["de la laisser basculer","de caler"],[0],"Plus le poids est haut, plus il est difficile de la retenir."],
+["Je règle la suspension arrière pour un duo :",["en la durcissant selon le manuel","en l'assouplissant"],[0],"Trop molle, elle s'affaisse et dérègle aussi la hauteur du phare."],
+["Avant le départ, j'explique à mon passager :",["comment monter et descendre","où se tenir","qu'il doit poser les pieds au sol à chaque feu"],[0,1],"Ses pieds restent sur les repose-pieds, même à l'arrêt."],
+["Le centre de gravité d'une moto avec passager est :",["plus haut","plus bas"],[0],"La moto réagit plus lentement et bascule plus facilement à l'arrêt."],
+["Un sac mal fixé :",["peut tomber sur la route","peut se prendre dans la roue"],[0,1],"Je vérifie les sangles avant le départ, puis après quelques kilomètres."],
+["Pour garder l'équilibre à très basse vitesse, je regarde :",["le sol devant la roue","loin devant"],[1],"Regarder le sol fait tomber du côté où l'on regarde."],
+["Sur une chaussée en pente, je gare la moto :",["en première vitesse","guidon tourné et béquille stable","au point mort"],[0,1],"Au point mort, elle peut rouler et se coucher."],
+["Un fort vent de côté me pousse :",["je ralentis","je garde une marge des deux côtés","je me crispe complètement"],[0,1],"Je reste souple sur le haut du corps et je corrige en douceur."]],
+s12:[
+["Une balle roule sur la chaussée :",["un enfant peut la suivre","je freine et je me prépare à m'arrêter"],[0,1],"Un indice annonce souvent un danger caché."],
+["Un bus met son clignotant pour quitter son arrêt en ville :",["je le laisse repartir","je l'empêche de s'insérer"],[0],"En agglomération, je dois faciliter son départ."],
+["Un conducteur me regarde à un carrefour :",["il m'a vu, je passe sans ralentir","il ne m'a peut-être pas perçu, je reste prêt à freiner"],[1],"On peut regarder une moto sans la remarquer."],
+["Je suis longtemps à côté d'une voiture sur autoroute :",["je risque d'être dans son angle mort","c'est la position la plus sûre"],[0],"Je dépasse franchement ou je reste derrière."],
+["Une personne avec une canne blanche attend au bord du trottoir :",["je m'arrête pour la laisser traverser","je klaxonne pour la prévenir"],[0],"La canne blanche signale une personne aveugle ou malvoyante."],
+["Sur une route de campagne, un tracteur est devant moi :",["il peut tourner à gauche dans un champ","il peut laisser de la boue","il roule toujours tout droit"],[0,1],"J'observe les chemins et les entrées avant de dépasser."],
+["Je croise des cavaliers :",["je ralentis et je m'écarte","j'évite de faire monter le moteur dans les tours","je klaxonne"],[0,1],"Un cheval effrayé peut faire un écart brutal."],
+["Je remonte prudemment à côté de voitures à l'arrêt. Je surveille :",["les roues qui commencent à tourner","les portières","les piétons entre les véhicules"],[0,1,2],"Les roues annoncent un mouvement avant le clignotant."]],
+s13:[
+["Un verre de vin de 10 cl servi au bar contient, par rapport à un demi de bière :",["beaucoup plus d'alcool","à peu près autant d'alcool"],[1],"Les doses servies au bar apportent chacune environ 10 g d'alcool pur."],
+["Alcool et cannabis pris ensemble :",["s'annulent","augmentent fortement le risque"],[1],"Les effets se cumulent, et les sanctions sont aggravées."],
+["Au réveil d'une soirée bien arrosée :",["je peux encore avoir de l'alcool dans le sang","une nuit suffit toujours"],[0],"À 0,10 ou 0,15 g/L par heure, 1,5 g/L demande plus de 10 heures."],
+["Mon GPS sur support, à moto :",["se programme à l'arrêt","se programme en roulant"],[0],"Quitter la route des yeux 2 secondes à 90 km/h, c'est rouler 50 m sans voir."],
+["Le froid à moto peut :",["engourdir mes doigts","ralentir mes gestes","améliorer mes réflexes"],[0,1],"Freiner et débrayer deviennent plus difficiles."],
+["Je suis très en colère après une dispute :",["cela n'a pas d'effet sur ma conduite","j'attends de me calmer avant de partir"],[1],"Les émotions fortes réduisent l'attention et poussent à prendre des risques."],
+["L'effet de groupe entre motards peut me pousser :",["à rouler au-dessus de mon niveau","à suivre une vitesse qui n'est pas la mienne"],[0,1],"Je roule à mon rythme : le groupe attend au prochain point d'arrêt."],
+["Un somnolent s'arrête et fait une sieste. Durée conseillée :",["15 à 20 minutes","2 minutes"],[0],"Ensuite seulement, je repars, et je bouge un peu avant."]],
+s14:[
+["Je refuse de m'arrêter à un contrôle de police :",["c'est un délit","c'est une simple contravention"],[0],"Le refus d'obtempérer est puni sévèrement, avec perte de points."],
+["Mon permis probatoire est crédité au départ de :",["6 points","8 points","12 points"],[0],"Il augmente chaque année sans infraction, jusqu'à 12."],
+["Je n'ai plus aucun point :",["mon permis n'est plus valable","je peux conduire en attendant le courrier de stage"],[0],"Après la notification officielle, je n'ai plus le droit de conduire."],
+["Je prête ma moto à un ami :",["il doit avoir le bon permis","je vérifie que l'assurance le couvre","il n'a pas besoin de gants"],[0,1],"Je peux avoir à payer si le prêt de guidon est exclu du contrat."],
+["Rouler sans assurance :",["est un délit","m'expose à payer toute ma vie en cas de blessé grave"],[0,1],"Le fonds de garantie indemnise la victime, puis me réclame les sommes."],
+["Sur un constat amiable, je :",["note les faits et je fais un croquis","signe même si je ne suis pas d'accord","vérifie avant de signer"],[0,2],"Un constat signé se modifie très difficilement."],
+["Je vends ma moto :",["je déclare la cession en ligne","je laisse l'acheteur s'occuper de tout"],[0],"Sans déclaration, je peux recevoir ses amendes."],
+["Ma plaque d'immatriculation est relevée et illisible :",["c'est une infraction","c'est un simple choix de style"],[0],"Elle doit être lisible, fixe et propre."]],
+s15:[
+["La victime ne répond pas mais respire normalement, après un malaise sans choc :",["je la place sur le côté","je lui donne à boire"],[0],"La position latérale garde les voies respiratoires libres. J'alerte et je surveille sa respiration."],
+["La victime est sur la chaussée après un choc, sans danger immédiat :",["je ne la déplace pas","je l'assieds contre une glissière"],[0],"Un mouvement peut aggraver une blessure de la colonne."],
+["Une victime ne respire plus :",["je fais alerter et chercher un défibrillateur","je commence le massage cardiaque","j'attends les secours sans rien faire"],[0,1],"Chaque minute compte. Les secours guident par téléphone."],
+["Je peux raccrocher avec les secours :",["dès que j'ai donné l'adresse","quand on me dit de le faire"],[1],"Ils peuvent avoir besoin de précisions ou me guider."],
+["Une victime est brûlée au bras depuis quelques instants :",["je refroidis à l'eau courante tempérée","je mets du beurre"],[0],"L'eau limite la brûlure. Aucun corps gras."],
+["Je trouve de l'huile répandue sur la route :",["je préviens les secours ou les autorités","je signale le danger aux autres si je peux le faire sans risque"],[0,1],"C'est un piège, en particulier pour les deux-roues."],
+["Mon ancienne batterie :",["va dans la poubelle ordinaire","va en déchetterie ou chez un vendeur"],[1],"Elle contient du plomb et de l'acide."],
+["Le bruit de ma moto :",["dépend beaucoup de ma conduite","est limité par la réglementation"],[0,1],"Monter dans les tours près des habitations gêne et peut être sanctionné."]]
+};
+MOTO.forEach(s=>s.q.push(...(MOTO_PLUS[s.id]||[])));
+/* ================= Permis moto : fonctionnement ================= */
+const MQ={};MOTO.forEach(s=>s.q.forEach((q,i)=>{MQ[s.id+'-'+i]={id:s.id+'-'+i,s:s.id,t:q[0],o:q[1],ok:q[2],ex:q[3],art:q[4]};}));
+const MOTO_OK=7,EX_N=40,EX_OK=35,EX_MIN=30,EX_GOAL=3;
+function MO(){if(!S.moto)S.moto={};const m=S.moto;m.done=m.done||{};m.q=m.q||{};m.exams=m.exams||[];m.plan=m.plan||null;m.run=m.run||null;return m;}
+const mSess=id=>MOTO.find(s=>s.id===id);
+const mPass=id=>(((S.moto||{}).done||{})[id]||{}).best>=MOTO_OK;
+const mCount=()=>MOTO.filter(s=>mPass(s.id)).length;
+const mWrong=()=>Object.keys((S.moto||{}).q||{}).filter(k=>MQ[k]&&!S.moto.q[k].ok);
+const shuf=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+/* --- Panneaux et schémas --- */
+function mSign(k,h){h=h||110;const tri=(c,i)=>`<path d="M50 10 92 84H8Z" fill="#fff" stroke="${c}" stroke-width="9" stroke-linejoin="round"/>${i}`,
+  bike='<g fill="none" stroke="#111" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="60" r="9"/><circle cx="68" cy="60" r="9"/><path d="M32 60 44 47H60L68 60M44 47 38 43H31M60 47 57 37H51"/></g><path d="M41 47H60L55 57H45Z" fill="#111"/>',
+  A={stop:'<path d="M33 8H67L92 33V67L67 92H33L8 67V33Z" fill="#c8202f" stroke="#fff" stroke-width="4"/><text x="50" y="60" text-anchor="middle" font-size="27" font-weight="800" fill="#fff" font-family="Arial,sans-serif">STOP</text>',
+  cede:'<path d="M8 16H92L50 90Z" fill="#fff" stroke="#c8202f" stroke-width="9" stroke-linejoin="round"/>',
+  pdroite:tri('#c8202f','<path d="M38 46 62 72M62 46 38 72" stroke="#111" stroke-width="7" stroke-linecap="round"/>'),
+  prio:'<path d="M50 6 94 50 50 94 6 50Z" fill="#fff" stroke="#999" stroke-width="1.5"/><path d="M50 20 80 50 50 80 20 50Z" fill="#f4b81c"/>',
+  ap1:tri('#c8202f','<path d="M50 34 60 48H54V76H46V48H40Z" fill="#111"/><path d="M34 60H66" stroke="#111" stroke-width="4"/>'),
+  sensint:'<circle cx="50" cy="50" r="42" fill="#c8202f" stroke="#fff" stroke-width="3"/><rect x="20" y="42" width="60" height="16" fill="#fff"/>',
+  nomoto:'<circle cx="50" cy="50" r="40" fill="#fff" stroke="#c8202f" stroke-width="9"/>'+bike,
+  virage:tri('#c8202f','<path d="M43 76V62Q43 52 52 52H56" fill="none" stroke="#111" stroke-width="7"/><path d="M55 42 68 52 55 62Z" fill="#111"/>')};
+  return A[k]?`<svg viewBox="0 0 100 100" height="${h}" width="${h}" role="img" aria-label="Panneau">${A[k]}</svg>`:'';}
+const SIGN_L={stop:'Stop',cede:'Cédez le passage',pdroite:'Priorité à droite',prio:'Route prioritaire',ap1:'Prioritaire au prochain carrefour',sensint:'Sens interdit',nomoto:'Interdit aux motos',virage:'Virage à droite'};
+function mVirages(){const one=(flip,lb,tr)=>`<div style="flex:1;min-width:0;text-align:center"><svg viewBox="0 0 160 170" style="width:100%;max-width:230px;border-radius:12px;background:#1b2a20" role="img" aria-label="${lb}"><g ${flip?'transform="translate(160 0) scale(-1 1)"':''}>
+  <path d="M60 170V120Q60 50 160 50" fill="none" stroke="#3a3f4a" stroke-width="64"/><path d="M60 170V120Q60 50 160 50" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="8 7"/>
+  <path d="${tr}" fill="none" stroke="#4cc38a" stroke-width="4" stroke-linecap="round"/></g></svg><div class="s">${lb}</div></div>`;
+  return `<div style="display:flex;gap:10px">${one(true,'Virage à gauche : entrée à droite de ma voie','M34 168V122Q36 24 156 27')}${one(false,'Virage à droite : entrée à gauche de ma voie','M67 168V122Q68 72 104 69 128 68 156 73')}</div><div class="s" style="margin-top:6px">En vert, la trajectoire de sécurité, toujours dans ma voie.</div>`;}
+/* --- Planning --- */
+const M_DAYS=['Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi','Dimanche'];
+function mTodo(){const l=MOTO.filter(s=>!mPass(s.id)).map(s=>({k:s.id,t:`Code moto : ${s.t}`}));const n=((S.moto||{}).exams||[]).length;for(let i=n;i<EX_GOAL;i++)l.push({k:'exam',t:`Code moto : examen blanc ${i+1}`});return l;}
+function mPlanned(){const m=S.moto;if(!m||!m.plan||!m.plan.days||!m.plan.days.length)return [];const T=TODAY(),doneToday=m.lastDone===T;let d=m.plan.start>T?m.plan.start:doneToday?addDays(T,1):T;const out=[],todo=mTodo();
+  for(let i=0;i<400&&out.length<todo.length;i++,d=addDays(d,1))if(m.plan.days.includes((parse(d).getDay()+6)%7))out.push({...todo[out.length],date:d});return out;}
+function mAgenda(from,to){const m=S.moto;if(!m)return [];const out=mPlanned().filter(x=>x.date>=from&&x.date<=to).map(x=>({date:x.date,time:m.plan.time||'',icon:'🏍️',title:x.t,sub:x.k==='exam'?'40 questions, 30 min':'environ 20 min',act:x.k==='exam'?"goMoto()":`goMoto('${x.k}')`,gx:gFor({title:'🏍️ '+x.t,date:x.date,time:m.plan.time||'',details:'Séance dans Ma Life'},null)}));
+  if(m.plan&&m.plan.exam&&m.plan.exam>=from&&m.plan.exam<=to)out.push({date:m.plan.exam,icon:'🎯',title:'Examen du code moto',sub:"Convocation et pièce d'identité",act:'goMoto()',gx:gFor({title:'🎯 Examen du code moto',date:m.plan.exam,details:"Convocation et pièce d'identité"},null)});return out;}
+function motoPlan(){const m=MO(),p=m.plan||{start:TODAY(),days:[0,1,2,3,4],time:'',exam:''},v={start:p.start,time:p.time,exam:p.exam};M_DAYS.forEach((_,i)=>v['d'+i]=p.days.includes(i));
+  form('Planning du code moto',[{k:'start',l:'Début',t:'date',req:1},{k:'time',l:'Heure (optionnel)',t:'time'},...M_DAYS.map((l,i)=>({k:'d'+i,l,t:'check'})),{k:'exam',l:"Date de l'examen (si réservée)",t:'date'}],v,
+    o=>{const days=M_DAYS.map((_,i)=>i).filter(i=>o['d'+i]);if(!days.length){toast('Choisis au moins un jour');throw new Error('jours');}m.plan={start:o.start,time:o.time,days,exam:o.exam};},m.plan?()=>{m.plan=null;}:null,'<div class="s">Les séances apparaissent dans ton agenda. Si tu en manques une, tout se décale tout seul.</div>');}
+/* --- Navigation --- */
+function goMoto(id){R.mo=id?'les':'home';R.moS=id||null;go('moto');}
+function moTo(v,id){apGo({mo:v,moS:id||R.moS});}
+/* --- Quiz --- */
+function mStart(k,s){const m=MO(),r=m.run;
+  if(r&&r.k==='exam'&&!r.end&&!confirm("Un examen blanc est en cours. L'abandonner ?"))return;
+  let ids;if(k==='sess')ids=shuf(mSess(s).q.map((_,i)=>s+'-'+i)).sort((a,b)=>((m.q[a]||{n:0}).n)-((m.q[b]||{n:0}).n)).slice(0,8);
+  else if(k==='exam'){const per=shuf(MOTO.map(x=>x.id)),pool={};per.forEach(x=>pool[x]=shuf(mSess(x).q.map((_,i)=>x+'-'+i)));ids=[];for(let i=0;ids.length<EX_N;i++)ids.push(pool[per[i%per.length]].pop());ids=shuf(ids);}
+  else{const w=shuf(mWrong()),seen=Object.keys(m.q).filter(x=>MQ[x]&&m.q[x].ok).sort((a,b)=>(m.q[a].d||'').localeCompare(m.q[b].d||''));ids=[...w,...seen].slice(0,10);}
+  if(!ids.length){toast("Fais d'abord une séance");return;}
+  m.run={k,s:s||null,i:0,ids,ord:ids.map(x=>shuf(MQ[x].o.map((_,i)=>i))),ans:ids.map(()=>[]),shown:false,end:null,until:k==='exam'?Date.now()+EX_MIN*60000:null};
+  save();moTo('quiz');}
+const mGood=(r,i)=>{const a=[...r.ans[i]].sort().join(),b=[...MQ[r.ids[i]].ok].sort().join();return a===b;};
+function mPick(o){const r=S.moto.run;if(!r||r.shown||r.end)return;const a=r.ans[r.i],p=a.indexOf(o);if(p>=0)a.splice(p,1);else a.push(o);save();render();}
+function mNote(r,i){const m=MO(),id=r.ids[i],g=mGood(r,i),x=m.q[id]||{n:0,ko:0};x.n++;if(!g)x.ko++;x.ok=g;x.d=new Date().toISOString();m.q[id]=x;}
+function mNext(){const r=S.moto.run;if(!r||r.end)return;if(!r.ans[r.i].length){toast('Choisis au moins une réponse');return;}
+  if(r.k!=='exam'&&!r.shown){r.shown=true;mNote(r,r.i);save();render();return;}
+  r.shown=false;if(r.i<r.ids.length-1)r.i++;else{mFinish();return;}save();render();window.scrollTo(0,0);}
+function mFinish(){const m=MO(),r=m.run;if(!r||r.end)return;if(r.k==='exam')r.ids.forEach((_,i)=>mNote(r,i));
+  const sc=r.ids.filter((_,i)=>mGood(r,i)).length;r.end=new Date().toISOString();r.score=sc;
+  if(r.k==='sess'){const d=m.done[r.s]||{best:0,n:0};d.n++;d.best=Math.max(d.best,sc);d.last=TODAY();m.done[r.s]=d;if(sc>=MOTO_OK)m.lastDone=TODAY();}
+  if(r.k==='exam'){m.exams.push({d:r.end,score:sc});m.lastDone=TODAY();}
+  save();render();window.scrollTo(0,0);}
+const mLeft=()=>{const r=(S.moto||{}).run;return r&&r.until&&!r.end?Math.max(0,Math.ceil((r.until-Date.now())/1000)):null;};
+setInterval(()=>{const l=mLeft();if(l==null)return;if(l<=0){mFinish();toast('Temps écoulé');return;}const e=$('#mTime');if(e)e.textContent='⏱ '+mmss(l);},1000);
+function mOpts(r,i,show){const q=MQ[r.ids[i]],a=r.ans[i];return r.ord[i].map(o=>{const on=a.includes(o),ok=q.ok.includes(o);let st='',mk=on?'☑':'☐';
+  if(show){if(ok){st='border-color:var(--ok);background:rgba(76,195,138,.14)';mk='✓';}else if(on){st='border-color:var(--ko);background:rgba(240,107,107,.14)';mk='✗';}else st='opacity:.6';}else if(on)st='border-color:var(--ac);background:rgba(122,167,255,.16)';
+  return `<button class="btn" style="display:flex;gap:10px;width:100%;text-align:left;margin-top:8px;padding:13px 12px;font-weight:500;${st}" ${show?'disabled':''} onclick="mPick(${o})"><span style="flex:none">${mk}</span><span>${esc(q.o[o])}</span></button>`.replace(show?'style="':'\u0000',show?'style="opacity:1;':'\u0000');}).join('');}
+function mQuizV(){const m=MO(),r=m.run;if(!r){R.mo='home';return V.moto();}
+  const tt=r.k==='exam'?'Examen blanc':r.k==='sess'?mSess(r.s).t:'Révision express';if(r.end)return [tt,mResV(r)];
+  const q=MQ[r.ids[r.i]],n=r.ids.length,g=r.shown&&mGood(r,r.i);
+  return [tt,`<div style="display:flex;align-items:center;gap:8px"><span class="badge">Question ${r.i+1} / ${n}</span><span class="sp"></span>${r.until?`<b id="mTime" style="font-variant-numeric:tabular-nums">⏱ ${mmss(mLeft())}</b>`:''}</div>
+  <div class="bar"><i style="width:${(r.i+(r.shown?1:0))/n*100}%"></i></div>
+  <div class="card">${q.art?`<div style="text-align:center;margin-bottom:10px">${mSign(q.art,130)}</div>`:''}<div style="font-size:17px;font-weight:700">${esc(q.t)}</div><div class="s" style="margin-top:4px">Une ou plusieurs bonnes réponses</div>${mOpts(r,r.i,r.shown)}</div>
+  ${r.shown?`<div class="card" style="border-color:${g?'var(--ok)':'var(--ko)'}"><div class="t" style="color:${g?'var(--ok)':'var(--ko)'}">${g?'Bonne réponse':'À revoir'}</div><div style="margin-top:4px">${esc(q.ex)}</div></div>`:''}
+  <button class="btn p" style="width:100%;padding:15px;font-size:16px" onclick="mNext()">${r.k!=='exam'&&!r.shown?'Valider':r.i===n-1?'Voir mon résultat':'Question suivante'}</button>`];}
+function mResV(r){const n=r.ids.length,ok=r.k==='exam'?r.score>=EX_OK:r.k==='sess'?r.score>=MOTO_OK:r.score>=Math.ceil(n*.875),bad=r.ids.map((_,i)=>i).filter(i=>!mGood(r,i)),nx=MOTO.find(s=>!mPass(s.id));
+  const msg=r.k==='exam'?(ok?"Tu aurais ton code. Vise 37 ou plus avant de réserver.":`Il faut ${EX_OK} bonnes réponses. Revois tes erreurs, puis retente.`):r.k==='sess'?(ok?'Séance validée.':`Il faut ${MOTO_OK} sur ${n} pour valider la séance. Relis la fiche et recommence.`):(ok?'Bien retenu.':'Ces questions reviendront dans ta prochaine révision.');
+  return `<div class="card" style="text-align:center;padding:22px 14px"><div style="font-size:40px;font-weight:800;color:${ok?'var(--ok)':'var(--wa)'}">${r.score} / ${n}</div><div style="margin-top:4px">${msg}</div></div>
+  <div class="actions col" style="margin-top:0">${r.k==='sess'&&!ok?`<button class="btn p" onclick="mStart('sess','${r.s}')">Refaire le quiz</button><button class="btn" onclick="moTo('les','${r.s}')">Relire la fiche</button>`:''}${r.k==='sess'&&ok&&nx?`<button class="btn p" onclick="moTo('les','${nx.id}')">Séance suivante : ${esc(nx.t)}</button>`:''}${r.k!=='sess'&&mWrong().length?`<button class="btn p" onclick="mStart('rev')">Réviser mes erreurs</button>`:''}<button class="btn" onclick="apRoot({tab:'moto',mo:'home'})">Retour au programme</button></div>
+  ${bad.length?`<div class="sec">Mes erreurs</div>${bad.map(i=>{const q=MQ[r.ids[i]];return `<div class="card">${q.art?`<div style="text-align:center">${mSign(q.art,90)}</div>`:''}<div class="t">${esc(q.t)}</div>${mOpts(r,i,true)}<div class="s" style="margin-top:8px">${esc(q.ex)}</div></div>`;}).join('')}`:''}`;}
+/* --- Fiche --- */
+function mLesV(){const s=mSess(R.moS);if(!s){R.mo='home';return V.moto();}const n=MOTO.indexOf(s)+1,d=MO().done[s.id];
+  return [`Séance ${n}`,`<div style="display:flex;gap:10px;align-items:center;margin:4px 2px"><span style="font-size:30px">${s.ic}</span><div class="grow"><div class="big" style="line-height:1.2">${esc(s.t)}</div><div class="s">Environ 20 min${d?` · meilleur score ${d.best}/8`:''}</div></div></div>
+  <div class="card"><h3>1. Comprendre</h3>${s.fi.map(([a,b])=>`<div style="margin-top:12px"><div class="t">${esc(a)}</div><div style="margin-top:2px;color:#c9cdd6">${esc(b)}</div></div>`).join('')}</div>
+  ${s.art?`<div class="card"><h3>Les panneaux à reconnaître</h3><div style="display:grid;grid-template-columns:repeat(${s.art.length>3?4:2},minmax(0,1fr));gap:12px 8px;text-align:center">${s.art.map(k=>`<div>${mSign(k,62)}<div class="s" style="line-height:1.25">${SIGN_L[k]}</div></div>`).join('')}</div></div>`:''}
+  ${s.art2?`<div class="card"><h3>En image</h3>${mVirages()}</div>`:''}
+  <div class="card"><h3>2. Mémoriser</h3><div class="s">Réponds dans ta tête, puis touche la ligne pour vérifier.</div><div class="list">${s.me.map(([a,b])=>`<div class="row" style="cursor:pointer" onclick="const e=this.querySelector('.ma');e.classList.toggle('hidden')"><div class="grow"><div class="t">${esc(a)}</div><div class="ma hidden" style="color:var(--ok);margin-top:2px">${esc(b)}</div></div><span class="s">👁</span></div>`).join('')}</div></div>
+  <button class="btn p" style="width:100%;padding:16px;font-size:17px" onclick="mStart('sess','${s.id}')">3. Faire le quiz (8 questions)</button>`];}
+V.moto=()=>{R.mo=R.mo||'home';if(R.mo==='les')return mLesV();if(R.mo==='quiz')return mQuizV();
+  const m=MO(),c=mCount(),nx=MOTO.find(s=>!mPass(s.id)),w=mWrong().length,seen=Object.keys(m.q).length,r=m.run,live=r&&!r.end,be=m.exams.reduce((a,x)=>Math.max(a,x.score),0),pl=mPlanned(),lastP=pl[pl.length-1];
+  return ['🏍️ Permis moto',`${live?`<button class="btn p" style="width:100%;padding:16px;font-size:17px;background:var(--ok);border-color:var(--ok);margin-bottom:10px" onclick="moTo('quiz')">▶ Reprendre ${r.k==='exam'?"l'examen blanc":'le quiz'} (${r.i+1}/${r.ids.length})</button>`:''}
+  ${nx?`<button class="btn ${live?'':'p'}" style="width:100%;padding:16px;font-size:17px" onclick="moTo('les','${nx.id}')">Séance ${MOTO.indexOf(nx)+1} : ${esc(nx.t)}</button>`:`<button class="btn ${live?'':'p'}" style="width:100%;padding:16px;font-size:17px" onclick="mStart('exam')">Passer un examen blanc</button>`}
+  <div class="kpis" style="margin-top:10px"><div class="kpi"><div class="v">${c}/${MOTO.length}</div><div class="l">séances validées</div></div><div class="kpi"><div class="v">${w}</div><div class="l">erreurs à revoir</div></div><div class="kpi"><div class="v">${be?be+'/40':'–'}</div><div class="l">meilleur examen</div></div></div>
+  <div class="bar"><i style="width:${c/MOTO.length*100}%"></i></div>
+  <div class="card"><h3>📅 Mon planning<span class="sp"></span><button class="btn sm" onclick="motoPlan()">${m.plan?'Modifier':'Planifier'}</button></h3>${m.plan?(pl.length?`<div class="t">Prochaine : ${fd(pl[0].date)}${m.plan.time?' à '+esc(m.plan.time):''}</div><div class="s">Programme terminé vers le ${fdl(lastP.date)}</div>`:'<div class="t">Programme terminé</div>')+(m.plan.exam?`<div class="s">🎯 Examen le ${fdl(m.plan.exam)} (${rel(diff(m.plan.exam))})</div>`:''):'<div class="s">Choisis tes jours : les séances se placent dans ton agenda.</div>'}</div>
+  <div class="catgrid"><button class="btn" style="padding:14px 8px" ${seen?'':'disabled'} onclick="mStart('rev')">🔁 Révision express<div class="s">10 questions</div></button><button class="btn" style="padding:14px 8px" onclick="mStart('exam')">📝 Examen blanc<div class="s">40 questions, 30 min</div></button></div>
+  <div class="card"><h3>Le programme</h3><div class="list">${MOTO.map((s,i)=>{const d=m.done[s.id],p=mPass(s.id);return `<div class="row" style="cursor:pointer" onclick="moTo('les','${s.id}')"><span class="ico">${s.ic}</span><div class="grow"><div class="t">${i+1}. ${esc(s.t)}</div></div>${p?`<span class="badge b-ok">✓ ${d.best}/8</span>`:d?`<span class="badge b-wa">${d.best}/8</span>`:'<span class="s">›</span>'}</div>`;}).join('')}</div></div>
+  ${m.exams.length?`<div class="card"><h3>Mes examens blancs</h3><div class="list">${[...m.exams].reverse().slice(0,8).map(x=>`<div class="row"><div class="grow">${fd(iso(new Date(x.d)))}</div><span class="badge ${x.score>=EX_OK?'b-ok':'b-wa'}">${x.score}/40</span></div>`).join('')}</div></div>`:''}
+  <div class="s" style="margin:8px 2px">Règles vérifiées en décembre 2026. 240 questions. Ce ne sont pas les questions officielles : avant l'examen, complète avec des séries ETM en vidéo.</div>`];};
+/* ================= Langues : contenu ================= */
+/* Format vocabulaire : français|anglais|espagnol|portugais (Portugal) — « / » sépare les variantes */
+const LV_ALL=[
+['base','👋','Se saluer et politesse','A1',`bonjour (le matin)|good morning|buenos días|bom dia
+bonsoir|good evening|buenas tardes|boa tarde
+bonne nuit|good night|buenas noches|boa noite
+salut|hi|hola|olá
+au revoir|goodbye|adiós|adeus
+à demain|see you tomorrow|hasta mañana|até amanhã
+à bientôt|see you soon|hasta pronto|até breve
+s'il vous plaît|please|por favor|por favor
+merci|thank you|gracias|obrigado
+de rien|you're welcome|de nada|de nada
+excusez-moi|excuse me|disculpe|com licença
+désolé|sorry|lo siento|desculpe
+oui|yes|sí|sim
+non|no|no|não
+peut-être|maybe|quizás|talvez
+bienvenue|welcome|bienvenido|bem-vindo`],
+['nombres','🔢','Les nombres','A1',`trois|three|tres|três
+cinq|five|cinco|cinco
+sept|seven|siete|sete
+neuf (chiffre)|nine|nueve|nove
+onze|eleven|once|onze
+douze|twelve|doce|doze
+treize|thirteen|trece|treze
+quinze|fifteen|quince|quinze
+vingt|twenty|veinte|vinte
+trente|thirty|treinta|trinta
+cinquante|fifty|cincuenta|cinquenta
+soixante-dix|seventy|setenta|setenta
+quatre-vingt-dix|ninety|noventa|noventa
+cent|one hundred|cien|cem
+mille|one thousand|mil|mil
+premier|first|primero|primeiro`],
+['temps','📅','Jours, dates et heures','A1',`lundi|Monday|lunes|segunda-feira
+mardi|Tuesday|martes|terça-feira
+mercredi|Wednesday|miércoles|quarta-feira
+jeudi|Thursday|jueves|quinta-feira
+vendredi|Friday|viernes|sexta-feira
+samedi|Saturday|sábado|sábado
+dimanche|Sunday|domingo|domingo
+aujourd'hui|today|hoy|hoje
+hier|yesterday|ayer|ontem
+demain|tomorrow|mañana|amanhã
+la semaine|week|la semana|a semana
+le mois|month|el mes|o mês
+l'année|year|el año|o ano
+maintenant|now|ahora|agora
+tôt|early|temprano|cedo
+tard|late|tarde|tarde`],
+['famille','👨‍👩‍👧','Famille et personnes','A1',`la mère|mother|la madre|a mãe
+le père|father|el padre|o pai
+le frère|brother|el hermano|o irmão
+la sœur|sister|la hermana|a irmã
+le fils|son|el hijo|o filho
+la fille (de ses parents)|daughter|la hija|a filha
+le mari|husband|el marido|o marido
+la femme (épouse)|wife|la mujer|a mulher
+l'oncle|uncle|el tío|o tio
+la tante|aunt|la tía|a tia
+le cousin|cousin|el primo|o primo
+l'ami|friend|el amigo|o amigo
+l'enfant|child|el niño|a criança
+le voisin|neighbour|el vecino|o vizinho
+les gens|people|la gente|as pessoas
+les parents|parents|los padres|os pais`],
+['maison','🏠','La maison','A1',`la maison|house|la casa|a casa
+la cuisine|kitchen|la cocina|a cozinha
+la chambre|bedroom|el dormitorio|o quarto
+la salle de bain|bathroom|el baño|a casa de banho
+le salon|living room|el salón|a sala de estar
+la porte|door|la puerta|a porta
+la fenêtre|window|la ventana|a janela
+la clé|key|la llave|a chave
+le lit|bed|la cama|a cama
+la table|table|la mesa|a mesa
+la chaise|chair|la silla|a cadeira
+l'escalier|stairs|la escalera|a escada
+le jardin|garden|el jardín|o jardim
+le réfrigérateur|fridge|la nevera|o frigorífico
+la serviette (de toilette)|towel|la toalla|a toalha
+les toilettes|toilet|el aseo|a casa de banho`],
+['manger','🍽️','Manger et boire','A1',`l'eau|water|el agua|a água
+le pain|bread|el pan|o pão
+le fromage|cheese|el queso|o queijo
+la viande|meat|la carne|a carne
+le poisson|fish|el pescado|o peixe
+le poulet|chicken|el pollo|o frango
+l'œuf|egg|el huevo|o ovo
+les légumes|vegetables|las verduras|os legumes
+la pomme|apple|la manzana|a maçã
+le petit-déjeuner|breakfast|el desayuno|o pequeno-almoço
+le déjeuner|lunch|el almuerzo|o almoço
+le dîner|dinner|la cena|o jantar
+la bière|beer|la cerveza|a cerveja
+le vin|wine|el vino|o vinho
+le couteau|knife|el cuchillo|a faca
+la fourchette|fork|el tenedor|o garfo`],
+['ville','🏙️','En ville','A1',`la rue|street|la calle|a rua
+la gare|train station|la estación|a estação
+l'aéroport|airport|el aeropuerto|o aeroporto
+l'hôpital|hospital|el hospital|o hospital
+la pharmacie|pharmacy|la farmacia|a farmácia
+la banque|bank|el banco|o banco
+le supermarché|supermarket|el supermercado|o supermercado
+la boulangerie|bakery|la panadería|a padaria
+l'église|church|la iglesia|a igreja
+la plage|beach|la playa|a praia
+le pont|bridge|el puente|a ponte
+le musée|museum|el museo|o museu
+à gauche|on the left|a la izquierda|à esquerda
+à droite|on the right|a la derecha|à direita
+tout droit|straight ahead|todo recto|em frente
+près|near|cerca|perto`],
+['corps','🩺','Corps et santé','A2',`la tête|head|la cabeza|a cabeça
+la main|hand|la mano|a mão
+le bras|arm|el brazo|o braço
+la jambe|leg|la pierna|a perna
+le pied|foot|el pie|o pé
+le dos|back|la espalda|as costas
+l'épaule|shoulder|el hombro|o ombro
+le genou|knee|la rodilla|o joelho
+l'œil|eye|el ojo|o olho
+la dent|tooth|el diente|o dente
+la douleur|pain|el dolor|a dor
+la fièvre|fever|la fiebre|a febre
+la toux|cough|la tos|a tosse
+le médecin|doctor|el médico|o médico
+le médicament|medicine|el medicamento|o medicamento
+malade|sick/ill|enfermo|doente`],
+['verbes','🏃','Verbes essentiels','A1',`être|to be|ser/estar|ser/estar
+avoir|to have|tener|ter
+faire|to do/to make|hacer|fazer
+aller|to go|ir|ir
+venir|to come|venir|vir
+vouloir|to want|querer|querer
+pouvoir|can/to be able to|poder|poder
+devoir (obligation)|must/to have to|deber|dever
+savoir|to know|saber|saber
+dire|to say|decir|dizer
+parler|to speak|hablar|falar
+manger|to eat|comer|comer
+boire|to drink|beber|beber
+dormir|to sleep|dormir|dormir
+acheter|to buy|comprar|comprar
+travailler|to work|trabajar|trabalhar`],
+['verbes2','🔄',"Verbes d'action",'A2',`ouvrir|to open|abrir|abrir
+fermer|to close|cerrar|fechar
+chercher|to look for|buscar|procurar
+trouver|to find|encontrar|encontrar
+perdre|to lose|perder|perder
+payer|to pay|pagar|pagar
+attendre|to wait|esperar|esperar
+aider|to help|ayudar|ajudar
+apprendre|to learn|aprender|aprender
+comprendre|to understand|entender|compreender
+oublier|to forget|olvidar|esquecer
+se souvenir|to remember|recordar|lembrar-se
+envoyer|to send|enviar|enviar
+recevoir|to receive|recibir|receber
+commencer|to start|empezar|começar
+finir|to finish|terminar|acabar`],
+['adjectifs','🎨','Décrire','A1',`grand (taille)|big|grande|grande
+petit|small|pequeño|pequeno
+nouveau|new|nuevo|novo
+vieux|old|viejo|velho
+bon|good|bueno|bom
+mauvais|bad|malo|mau
+cher|expensive|caro|caro
+bon marché|cheap|barato|barato
+rapide|fast|rápido|rápido
+lent|slow|lento|lento
+facile|easy|fácil|fácil
+difficile|difficult|difícil|difícil
+chaud|hot|caliente|quente
+froid|cold|frío|frio
+propre|clean|limpio|limpo
+sale|dirty|sucio|sujo`],
+['voyage','✈️','Voyager','A2',`la valise|suitcase|la maleta|a mala
+le billet|ticket|el billete|o bilhete
+le passeport|passport|el pasaporte|o passaporte
+le vol|flight|el vuelo|o voo
+le train|train|el tren|o comboio
+le bus|bus|el autobús|o autocarro
+le quai (gare)|platform|el andén|o cais
+le retard|delay|el retraso|o atraso
+la douane|customs|la aduana|a alfândega
+l'arrivée|arrival|la llegada|a chegada
+le départ|departure|la salida|a partida
+la réservation|booking|la reserva|a reserva
+la carte (plan)|map|el mapa|o mapa
+la location de voiture|car rental|el alquiler de coches|o aluguer de carros
+l'essence|petrol|la gasolina|a gasolina
+le séjour|stay|la estancia|a estadia`],
+['achats','🛍️','Achats et vêtements','A2',`le prix|price|el precio|o preço
+la réduction|discount|el descuento|o desconto
+la caisse|checkout|la caja|a caixa
+le ticket de caisse|receipt|el recibo|o recibo
+l'argent|money|el dinero|o dinheiro
+la carte bancaire|bank card|la tarjeta bancaria|o cartão bancário
+la taille (vêtement)|size|la talla|o tamanho
+la chemise|shirt|la camisa|a camisa
+le pantalon|trousers|los pantalones|as calças
+les chaussures|shoes|los zapatos|os sapatos
+le manteau|coat|el abrigo|o casaco
+la robe|dress|el vestido|o vestido
+essayer (un vêtement)|to try on|probarse|experimentar
+échanger|to exchange|cambiar|trocar
+rembourser|to refund|devolver el dinero|reembolsar
+le magasin|shop|la tienda|a loja`],
+['nature','🌦️','Météo et nature','A2',`le soleil|sun|el sol|o sol
+la pluie|rain|la lluvia|a chuva
+la neige|snow|la nieve|a neve
+le vent|wind|el viento|o vento
+le nuage|cloud|la nube|a nuvem
+l'orage|storm|la tormenta|a trovoada
+le printemps|spring|la primavera|a primavera
+l'été|summer|el verano|o verão
+l'automne|autumn|el otoño|o outono
+l'hiver|winter|el invierno|o inverno
+la mer|sea|el mar|o mar
+la montagne|mountain|la montaña|a montanha
+la forêt|forest|el bosque|a floresta
+l'arbre|tree|el árbol|a árvore
+le chien|dog|el perro|o cão
+le chat|cat|el gato|o gato`],
+['travail','💼','Le travail','A2',`le bureau (lieu)|office|la oficina|o escritório
+la réunion|meeting|la reunión|a reunião
+le collègue|colleague|el compañero|o colega
+le chef|boss|el jefe|o chefe
+le client|customer|el cliente|o cliente
+l'entreprise|company|la empresa|a empresa
+le salaire|salary|el sueldo|o salário
+le contrat|contract|el contrato|o contrato
+le délai|deadline|el plazo|o prazo
+la facture|invoice|la factura|a fatura
+la commande|order|el pedido|a encomenda
+le courriel|email|el correo electrónico|o e-mail
+l'ordinateur|computer|el ordenador|o computador
+imprimer|to print|imprimir|imprimir
+les congés|holiday|las vacaciones|as férias
+l'embauche|recruitment|la contratación|a contratação`],
+['emotions','🙂','Émotions et opinions','A2',`heureux|happy|feliz|feliz
+triste|sad|triste|triste
+fatigué|tired|cansado|cansado
+en colère|angry|enfadado|zangado
+inquiet|worried|preocupado|preocupado
+surpris|surprised|sorprendido|surpreendido
+fier|proud|orgulloso|orgulhoso
+seul|alone|solo|sozinho
+aimer|to love|amar|amar
+détester|to hate|odiar|odiar
+penser|to think|pensar|pensar
+croire|to believe|creer|acreditar
+espérer|to hope|esperar|esperar
+avoir raison|to be right|tener razón|ter razão
+avoir tort|to be wrong|estar equivocado|estar errado
+être d'accord|to agree|estar de acuerdo|concordar`]
+];
+/* Anglais seulement : français|anglais */
+const LV_EN=[
+['connect','🔗','Mots de liaison','B1',`cependant|however
+donc|therefore
+bien que|although
+malgré|despite
+afin de|in order to
+à cause de|because of
+grâce à|thanks to
+par exemple|for example
+en fait|in fact
+de plus|moreover
+sinon|otherwise
+tandis que|whereas
+dès que|as soon as
+à moins que|unless
+jusqu'à|until
+au lieu de|instead of`],
+['phrasal1','🧩','Verbes à particule 1','B1',`abandonner|to give up
+découvrir (une information)|to find out
+continuer|to carry on
+annuler|to call off
+reporter|to put off
+chercher (une info dans un livre)|to look up
+s'occuper de|to look after
+attendre avec impatience|to look forward to
+tomber en panne|to break down
+être à court de|to run out of
+grandir|to grow up
+se lever|to get up
+allumer|to turn on
+éteindre|to turn off
+ramasser / passer prendre|to pick up
+installer / mettre en place|to set up`],
+['phrasal2','🧩','Verbes à particule 2','B2',`supporter (tolérer)|to put up with
+trouver (une idée)|to come up with
+refuser (une offre)|to turn down
+se révéler être|to turn out
+souligner / signaler|to point out
+effectuer (un travail)|to carry out
+rattraper (un retard)|to catch up
+s'entendre bien avec|to get on with
+rompre|to break up
+se débarrasser de|to get rid of
+compter sur|to rely on
+régler (un problème)|to sort out
+remplir (un formulaire)|to fill in
+rappeler (au téléphone)|to call back
+prendre en charge (un problème)|to deal with
+rejeter / exclure|to rule out`],
+['fauxamis','⚠️','Faux amis','B1',`actuellement|currently
+en réalité (actually)|actually
+finalement (à la fin)|eventually
+éventuellement|possibly
+la librairie|bookshop
+la bibliothèque|library
+assister à|to attend
+aider (assister quelqu'un)|to assist
+sensible|sensitive
+raisonnable|sensible
+la conférence (exposé)|lecture
+la lecture|reading
+la location|rental
+l'emplacement|location
+la monnaie (pièces rendues)|change
+la devise (argent)|currency`],
+['sav','🎧','SAV et hotline','B1',`le service après-vente|after-sales service
+le technicien|technician
+la panne|breakdown
+le défaut|fault
+la garantie|warranty
+le numéro de série|serial number
+la pièce de rechange|spare part
+le retour (produit)|return
+le remplacement|replacement
+la réparation|repair
+la réclamation|complaint
+l'assistance technique|technical support
+mettre en attente (téléphone)|to put on hold
+le délai d'intervention|response time
+le dépannage|troubleshooting
+hors garantie|out of warranty`],
+['securite','🔐','Sécurité des bâtiments','B1',`l'alarme|alarm
+le contrôle d'accès|access control
+la vidéosurveillance|video surveillance
+la serrure|lock
+le détecteur de mouvement|motion detector
+le badge|access card
+le lecteur de badge|card reader
+la clôture|fence
+le portail|gate
+le câble|cable
+l'alimentation électrique|power supply
+le réseau|network
+le logiciel|software
+la mise à jour|update
+le mot de passe|password
+l'effraction|break-in`],
+['reunion','📊','Réunions et projets','B1',`l'ordre du jour|agenda
+le compte rendu|minutes
+l'objectif|goal
+le budget|budget
+l'étape clé|milestone
+la priorité|priority
+le fournisseur|supplier
+le devis|quote
+négocier|to negotiate
+améliorer|to improve
+atteindre (un objectif)|to achieve
+dépasser (une limite)|to exceed
+la baisse|decrease
+la hausse|increase
+la tendance|trend
+la croissance|growth`],
+['management','🧑‍💼','Équipe et recrutement','B2',`gérer|to manage
+l'équipe|team
+la compétence|skill
+la formation|training
+l'entretien d'embauche|job interview
+l'expérience|experience
+embaucher|to hire
+licencier|to dismiss
+démissionner|to resign
+la promotion|promotion
+la charge de travail|workload
+les heures supplémentaires|overtime
+le poste (emploi)|position
+la prime|bonus
+le retour (avis)|feedback
+déléguer|to delegate`],
+['idiomes','💬','Expressions courantes','B2',`c'est très facile|it's a piece of cake
+il pleut des cordes|it's pouring with rain
+coûter très cher|to cost an arm and a leg
+être dans le même bateau|to be in the same boat
+très rarement (tous les 36 du mois)|once in a blue moon
+mieux vaut tard que jamais|better late than never
+faire d'une pierre deux coups|to kill two birds with one stone
+briser la glace|to break the ice
+je croise les doigts|fingers crossed
+être patraque|to be under the weather
+ça dépend de toi|it's up to you
+tenir au courant|to keep in the loop
+rogner sur la qualité|to cut corners
+faire des heures sup. le soir|to burn the midnight oil
+prendre une décision difficile|to bite the bullet
+en rester là pour aujourd'hui|to call it a day`],
+['maisontrav','🔨','Bricolage et maison','B1',`le marteau|hammer
+le tournevis|screwdriver
+la vis|screw
+le clou|nail
+la perceuse|drill
+la peinture|paint
+le mur|wall
+le plafond|ceiling
+le sol|floor
+le toit|roof
+la fuite|leak
+le robinet|tap
+la prise électrique|socket
+l'interrupteur|light switch
+l'échelle|ladder
+mesurer|to measure`]
+];
+/* Phrases : français|anglais|espagnol|portugais */
+const LP_ALL=[
+['rencontre','🤝','Faire connaissance','A1',`Comment vous appelez-vous ?|What is your name?|¿Cómo se llama usted?|Como se chama?
+Je m'appelle Marc.|My name is Marc.|Me llamo Marc.|Chamo-me Marc.
+Enchanté.|Nice to meet you.|Mucho gusto.|Muito prazer.
+Je viens de France.|I come from France.|Vengo de Francia.|Venho de França.
+Où habitez-vous ?|Where do you live?|¿Dónde vive usted?|Onde mora?
+J'habite près de Paris.|I live near Paris.|Vivo cerca de París.|Moro perto de Paris.
+Qu'est-ce que vous faites dans la vie ?|What do you do for a living?|¿A qué se dedica?|O que faz na vida?
+Je parle un peu anglais.|I speak a little English.|Hablo un poco de inglés.|Falo um pouco de inglês.
+Comment allez-vous ?|How are you?|¿Cómo está usted?|Como está?
+Je vais bien, merci.|I am fine, thank you.|Estoy bien, gracias.|Estou bem, obrigado.`],
+['secours','🆘','Se faire comprendre','A1',`Je ne comprends pas.|I don't understand.|No entiendo.|Não compreendo.
+Pouvez-vous répéter ?|Can you repeat, please?|¿Puede repetir, por favor?|Pode repetir, por favor?
+Pouvez-vous parler plus lentement ?|Can you speak more slowly?|¿Puede hablar más despacio?|Pode falar mais devagar?
+Comment dit-on cela en anglais ?|How do you say this in English?|¿Cómo se dice esto en inglés?|Como se diz isto em inglês?
+Qu'est-ce que cela veut dire ?|What does this mean?|¿Qué significa esto?|O que significa isto?
+J'ai besoin d'aide.|I need help.|Necesito ayuda.|Preciso de ajuda.
+Pouvez-vous m'aider ?|Can you help me?|¿Puede ayudarme?|Pode ajudar-me?
+Appelez un médecin !|Call a doctor!|¡Llame a un médico!|Chame um médico!
+Où sont les toilettes ?|Where are the toilets?|¿Dónde están los aseos?|Onde é a casa de banho?
+Je suis perdu.|I am lost.|Estoy perdido.|Estou perdido.`],
+['restaurant','🍴','Au restaurant','A1',`Une table pour deux, s'il vous plaît.|A table for two, please.|Una mesa para dos, por favor.|Uma mesa para dois, por favor.
+J'ai une réservation.|I have a reservation.|Tengo una reserva.|Tenho uma reserva.
+Puis-je voir la carte ?|Can I see the menu?|¿Puedo ver la carta?|Posso ver a ementa?
+Que recommandez-vous ?|What do you recommend?|¿Qué recomienda?|O que recomenda?
+Je voudrais du poisson.|I would like some fish.|Quisiera pescado.|Queria peixe.
+Sans viande, s'il vous plaît.|Without meat, please.|Sin carne, por favor.|Sem carne, por favor.
+L'addition, s'il vous plaît.|The bill, please.|La cuenta, por favor.|A conta, por favor.
+C'était délicieux.|It was delicious.|Estaba delicioso.|Estava delicioso.
+Puis-je payer par carte ?|Can I pay by card?|¿Puedo pagar con tarjeta?|Posso pagar com cartão?
+Une bouteille d'eau, s'il vous plaît.|A bottle of water, please.|Una botella de agua, por favor.|Uma garrafa de água, por favor.`],
+['hotel','🏨',"À l'hôtel",'A2',`J'ai réservé une chambre.|I have booked a room.|He reservado una habitación.|Reservei um quarto.
+Avez-vous une chambre libre ?|Do you have a room available?|¿Tiene una habitación libre?|Tem um quarto livre?
+Combien coûte la nuit ?|How much is it per night?|¿Cuánto cuesta la noche?|Quanto custa por noite?
+Le petit-déjeuner est-il inclus ?|Is breakfast included?|¿Está incluido el desayuno?|O pequeno-almoço está incluído?
+À quelle heure faut-il partir ?|What time is check-out?|¿A qué hora hay que salir?|A que horas é a saída?
+La climatisation ne marche pas.|The air conditioning doesn't work.|El aire acondicionado no funciona.|O ar condicionado não funciona.
+Quel est le mot de passe du wifi ?|What is the wifi password?|¿Cuál es la contraseña del wifi?|Qual é a palavra-passe do wifi?
+Puis-je laisser mes bagages ici ?|Can I leave my luggage here?|¿Puedo dejar mi equipaje aquí?|Posso deixar a minha bagagem aqui?
+Il n'y a pas d'eau chaude.|There is no hot water.|No hay agua caliente.|Não há água quente.
+Nous restons trois nuits.|We are staying for three nights.|Nos quedamos tres noches.|Ficamos três noites.`],
+['transport','🚆','Se déplacer','A2',`Où est la gare ?|Where is the train station?|¿Dónde está la estación?|Onde é a estação?
+Un billet pour Lisbonne, s'il vous plaît.|A ticket to Lisbon, please.|Un billete para Lisboa, por favor.|Um bilhete para Lisboa, por favor.
+À quelle heure part le train ?|What time does the train leave?|¿A qué hora sale el tren?|A que horas parte o comboio?
+Le vol est en retard.|The flight is delayed.|El vuelo está retrasado.|O voo está atrasado.
+J'ai raté ma correspondance.|I missed my connection.|He perdido mi conexión.|Perdi a minha ligação.
+C'est loin d'ici ?|Is it far from here?|¿Está lejos de aquí?|É longe daqui?
+Tournez à gauche au feu.|Turn left at the traffic light.|Gire a la izquierda en el semáforo.|Vire à esquerda no semáforo.
+Emmenez-moi à cette adresse.|Take me to this address.|Lléveme a esta dirección.|Leve-me a esta morada.
+Ma valise est perdue.|My suitcase is lost.|Mi maleta se ha perdido.|A minha mala perdeu-se.
+Je voudrais louer une voiture.|I would like to rent a car.|Quisiera alquilar un coche.|Queria alugar um carro.`],
+['courses','🛒','Dans les magasins','A2',`Combien ça coûte ?|How much is it?|¿Cuánto cuesta?|Quanto custa?
+C'est trop cher.|It's too expensive.|Es demasiado caro.|É demasiado caro.
+Je regarde seulement, merci.|I'm just looking, thank you.|Solo estoy mirando, gracias.|Estou só a ver, obrigado.
+Puis-je l'essayer ?|Can I try it on?|¿Puedo probármelo?|Posso experimentar?
+Avez-vous une taille plus grande ?|Do you have a bigger size?|¿Tiene una talla más grande?|Tem um tamanho maior?
+Je le prends.|I'll take it.|Me lo llevo.|Fico com ele.
+Je voudrais un remboursement.|I would like a refund.|Quisiera un reembolso.|Queria um reembolso.
+Où est la caisse ?|Where is the checkout?|¿Dónde está la caja?|Onde é a caixa?
+À quelle heure fermez-vous ?|What time do you close?|¿A qué hora cierran?|A que horas fecham?
+Avez-vous un sac ?|Do you have a bag?|¿Tiene una bolsa?|Tem um saco?`],
+['sante','💊','Santé','A2',`Je ne me sens pas bien.|I don't feel well.|No me siento bien.|Não me sinto bem.
+J'ai mal à la tête.|I have a headache.|Me duele la cabeza.|Dói-me a cabeça.
+J'ai mal ici.|It hurts here.|Me duele aquí.|Dói-me aqui.
+J'ai de la fièvre.|I have a fever.|Tengo fiebre.|Tenho febre.
+Où est la pharmacie la plus proche ?|Where is the nearest pharmacy?|¿Dónde está la farmacia más cercana?|Onde é a farmácia mais próxima?
+J'ai besoin d'un rendez-vous.|I need an appointment.|Necesito una cita.|Preciso de uma consulta.
+C'est urgent.|It's urgent.|Es urgente.|É urgente.
+Depuis quand avez-vous mal ?|How long have you been in pain?|¿Desde cuándo le duele?|Há quanto tempo tem dores?
+J'ai une assurance.|I have insurance.|Tengo seguro.|Tenho seguro.
+Appelez une ambulance !|Call an ambulance!|¡Llame a una ambulancia!|Chame uma ambulância!`],
+['quotidien','☕','Vie quotidienne','A2',`Quelle heure est-il ?|What time is it?|¿Qué hora es?|Que horas são?
+Il fait beau aujourd'hui.|The weather is nice today.|Hoy hace buen tiempo.|Hoje está bom tempo.
+Qu'est-ce que tu fais ce week-end ?|What are you doing this weekend?|¿Qué haces este fin de semana?|O que fazes este fim de semana?
+On se retrouve à huit heures.|Let's meet at eight o'clock.|Quedamos a las ocho.|Encontramo-nos às oito.
+Je suis en retard.|I am late.|Llego tarde.|Estou atrasado.
+Ce n'est pas grave.|It doesn't matter.|No importa.|Não faz mal.
+Je n'ai pas le temps.|I don't have time.|No tengo tiempo.|Não tenho tempo.
+Je suis d'accord avec toi.|I agree with you.|Estoy de acuerdo contigo.|Concordo contigo.
+Ça me plaît beaucoup.|I like it a lot.|Me gusta mucho.|Gosto muito.
+Bon anniversaire !|Happy birthday!|¡Feliz cumpleaños!|Feliz aniversário!`]
+];
+const LP_EN=[
+['tel','📞','Hotline au téléphone','B1',`Service technique, bonjour.|Technical support, good morning.
+En quoi puis-je vous aider ?|How can I help you?
+Pouvez-vous me donner le numéro de série ?|Could you give me the serial number?
+Je vous mets en attente un instant.|I'll put you on hold for a moment.
+Je vous transfère à mon collègue.|I'll transfer you to my colleague.
+Avez-vous essayé de redémarrer l'appareil ?|Have you tried restarting the device?
+Le produit est encore sous garantie.|The product is still under warranty.
+Nous allons vous envoyer une pièce de rechange.|We will send you a spare part.
+Je vous rappelle avant midi.|I'll call you back before noon.
+Pouvez-vous épeler votre nom ?|Could you spell your name, please?
+La communication est mauvaise.|The line is bad.
+Je suis désolé pour ce désagrément.|I am sorry for the inconvenience.`],
+['mail','✉️','Courriels professionnels','B1',`Je vous écris au sujet de votre commande.|I am writing about your order.
+Veuillez trouver le document en pièce jointe.|Please find the document attached.
+Merci pour votre réponse rapide.|Thank you for your quick reply.
+Pourriez-vous me confirmer la date ?|Could you please confirm the date?
+Je reviens vers vous la semaine prochaine.|I will get back to you next week.
+N'hésitez pas à me contacter.|Please feel free to contact me.
+Nous n'avons toujours pas reçu les pièces.|We still haven't received the parts.
+Quand pouvons-nous attendre la livraison ?|When can we expect delivery?
+Cordialement|Kind regards
+Dans l'attente de votre réponse.|I look forward to hearing from you.`],
+['meet','🗣️','En réunion','B2',`Commençons.|Let's get started.
+Quel est l'ordre du jour ?|What is on the agenda?
+Je ne suis pas sûr d'être d'accord.|I'm not sure I agree.
+Pourriez-vous préciser ?|Could you be more specific?
+Qu'en pensez-vous ?|What do you think about it?
+Nous devons respecter le délai.|We need to meet the deadline.
+Qui s'en occupe ?|Who is in charge of this?
+Passons au point suivant.|Let's move on to the next point.
+Cela dépasse notre budget.|This is over our budget.
+Résumons les décisions.|Let's sum up the decisions.`],
+['avis','💭','Donner son avis','B2',`À mon avis, c'est une bonne idée.|In my opinion, it's a good idea.
+D'un côté, c'est moins cher.|On the one hand, it's cheaper.
+D'un autre côté, c'est plus lent.|On the other hand, it's slower.
+Je vois ce que vous voulez dire.|I see what you mean.
+Cela n'a pas de sens.|It doesn't make sense.
+Si j'étais vous, j'attendrais.|If I were you, I would wait.
+J'aurais dû appeler plus tôt.|I should have called earlier.
+Je préférerais rester ici.|I would rather stay here.
+Autant que je sache, c'est fini.|As far as I know, it's finished.
+Ça dépend du prix.|It depends on the price.`]
+];
+/* Verbes irréguliers anglais : base|prétérit|participe passé|français */
+const L_IRR=`be|was/were|been|être
+become|became|become|devenir
+begin|began|begun|commencer
+break|broke|broken|casser
+bring|brought|brought|apporter
+build|built|built|construire
+buy|bought|bought|acheter
+catch|caught|caught|attraper
+choose|chose|chosen|choisir
+come|came|come|venir
+cost|cost|cost|coûter
+cut|cut|cut|couper
+do|did|done|faire
+draw|drew|drawn|dessiner
+drink|drank|drunk|boire
+drive|drove|driven|conduire
+eat|ate|eaten|manger
+fall|fell|fallen|tomber
+feel|felt|felt|ressentir
+find|found|found|trouver
+fly|flew|flown|voler (en l'air)
+forget|forgot|forgotten|oublier
+get|got|got|obtenir
+give|gave|given|donner
+go|went|gone|aller
+grow|grew|grown|grandir
+have|had|had|avoir
+hear|heard|heard|entendre
+hold|held|held|tenir
+keep|kept|kept|garder
+know|knew|known|savoir
+leave|left|left|quitter
+lend|lent|lent|prêter
+let|let|let|laisser
+lose|lost|lost|perdre
+make|made|made|fabriquer
+meet|met|met|rencontrer
+pay|paid|paid|payer
+put|put|put|mettre
+read|read|read|lire
+ride|rode|ridden|rouler à moto
+run|ran|run|courir
+say|said|said|dire
+see|saw|seen|voir
+sell|sold|sold|vendre
+send|sent|sent|envoyer
+show|showed|shown|montrer
+sleep|slept|slept|dormir
+speak|spoke|spoken|parler
+spend|spent|spent|dépenser
+steal|stole|stolen|voler (dérober)
+swim|swam|swum|nager
+take|took|taken|prendre
+teach|taught|taught|enseigner
+tell|told|told|raconter
+think|thought|thought|penser
+understand|understood|understood|comprendre
+wear|wore|worn|porter (un vêtement)
+win|won|won|gagner
+write|wrote|written|écrire`;
+/* Grammaire : [id, niveau, titre, [règles], [questions : [phrase, choix, bonne réponse (index), explication]]] */
+const LG={en:[
+['e1','A1','Be et have',["Be : I am, you are, he/she/it is, we/they are. Have : I have, he/she/it has.","L'âge, la faim, la soif, le froid et la peur s'expriment avec be : I am 40, I am hungry.","Négation : I am not, he isn't, I don't have."],[
+["She ___ a doctor.",["is","are","am"],0,"Avec he, she ou it : is."],["I ___ hungry.",["have","am","has"],1,"La faim s'exprime avec be."],["He ___ two cars.",["have","is","has"],2,"3e personne : has."],["___ you ready?",["Are","Is","Do"],0,"Avec be, on inverse : Are you…?"],["We ___ from France.",["is","are","have"],1,"L'origine : be from."],["My son ___ ten years old.",["has","is","are"],1,"L'âge s'exprime avec be."],["They ___ at home today.",["aren't","isn't","don't"],0,"They are not = they aren't."],["I ___ a headache.",["am","have","has"],1,"To have a headache."]]],
+['e2','A1','Présent simple',["Il décrit une habitude ou une vérité générale.","3e personne du singulier : on ajoute -s. He works, she watches.","Question et négation avec do/does : Do you work? He doesn't work. Le verbe reste alors à la base."],[
+["He ___ in Paris.",["work","works","working"],1,"3e personne : -s."],["___ she speak Spanish?",["Do","Is","Does"],2,"3e personne : does."],["They ___ like coffee.",["doesn't","don't","aren't"],1,"They : don't."],["She doesn't ___ TV.",["watch","watches","watching"],0,"Après does/doesn't, base verbale."],["I usually ___ at 7.",["gets up","get up","getting up"],1,"Avec I : pas de -s."],["Water ___ at 100 °C.",["boil","is boil","boils"],2,"Vérité générale, 3e personne."],["Where ___ you live?",["do","are","does"],0,"Mot interrogatif + do + sujet + verbe."],["My brother ___ to music every day.",["listen","listens","is listen"],1,"3e personne : listens."]]],
+['e3','A1','Articles a, an, the',["A devant un son consonne, an devant un son voyelle : a car, an apple, an hour, a university.","The désigne quelque chose de précis, connu des deux personnes.","Pas d'article pour une généralité : I like music."],[
+["She is ___ engineer.",["a","an","the"],1,"Son voyelle : an."],["I waited for ___ hour.",["a","an","—"],1,"Le h est muet : an hour."],["He goes to ___ university.",["an","a","—"],1,"Le son est « you » : consonne."],["I love ___ music.",["the","a","—"],2,"Généralité : pas d'article."],["Close ___ door, please.",["the","a","—"],0,"La porte précise de la pièce."],["He is ___ technician.",["—","a","an"],1,"Un métier prend a ou an en anglais."],["___ sun is hot today.",["A","The","—"],1,"Chose unique : the."],["We have dinner at ___ 8.",["the","a","—"],2,"Pas d'article devant l'heure."]]],
+['e4','A1','Pluriels et quantités',["Pluriels irréguliers : man/men, woman/women, child/children, foot/feet, person/people.","Many avec ce qui se compte, much avec ce qui ne se compte pas. A lot of marche partout.","Some à la forme affirmative, any dans les questions et négations. Information, advice, furniture et luggage sont indénombrables."],[
+["Two ___ are waiting.",["womans","women","woman"],1,"Woman devient women."],["How ___ time do we have?",["much","many","lot"],0,"Le temps ne se compte pas."],["How ___ tickets do you want?",["much","any","many"],2,"Les tickets se comptent."],["There isn't ___ milk.",["some","any","many"],1,"Négation : any."],["I need some ___.",["information","informations","an information"],0,"Information est toujours singulier."],["The ___ are at school.",["childs","childrens","children"],2,"Child devient children."],["He gave me good ___.",["advices","advice","an advice"],1,"Advice est indénombrable."],["There are ___ people here.",["a lot of","much","a lot"],0,"A lot of + nom."]]],
+['e5','A1','Présent continu',["Be + verbe en -ing : une action en cours, ou un projet déjà organisé.","I am working now. We are leaving tomorrow.","Know, want, like, need et understand ne prennent en général pas -ing."],[
+["Listen! He ___.",["sings","is singing","sing"],1,"Action en cours."],["I ___ dinner right now.",["cook","am cooking","cooks"],1,"Right now : en cours."],["We ___ to Spain next week.",["are going","goes","going"],0,"Projet organisé."],["I ___ this word.",["am not knowing","don't know","not know"],1,"Know ne prend pas -ing."],["What ___ you doing?",["do","is","are"],2,"Are + you + -ing."],["She ___ a new car now.",["is wanting","wants","want"],1,"Want reste au présent simple."],["It ___ outside, take an umbrella.",["is raining","rains","rain"],0,"Il pleut en ce moment."],["He usually drives, but today he ___.",["walks","walk","is walking"],2,"Exception du jour : présent continu."]]],
+['e6','A2','Prétérit',["Il raconte une action terminée à un moment précis : yesterday, last week, in 2020, two days ago.","Verbes réguliers : -ed. Verbes irréguliers : à apprendre.","Question et négation avec did + base verbale : Did you go? I didn't go."],[
+["I ___ him yesterday.",["see","saw","seen"],1,"See, saw, seen."],["Did you ___ the film?",["liked","like","likes"],1,"Après did, base verbale."],["We ___ to Italy last summer.",["went","gone","go"],0,"Go, went, gone."],["She ___ call me.",["doesn't","wasn't","didn't"],2,"Négation au passé : didn't."],["They arrived two days ___.",["ago","before","since"],0,"Ago = il y a."],["Where ___ you born?",["did","were","was"],1,"To be born : were you born."],["He ___ tired last night.",["was","were","did"],0,"He was."],["I ___ my keys this morning.",["losed","lost","lose"],1,"Lose, lost, lost."]]],
+['e7','A2','Exprimer le futur',["Will : décision immédiate, promesse ou prédiction. I'll help you.","Be going to : intention déjà prise ou signe visible. It's going to rain.","Après when, if et as soon as, on met le présent : when I arrive, I will call."],[
+["The phone is ringing. I ___ it!",["'ll get","get","am getting"],0,"Décision immédiate : will."],["Look at those clouds! It ___.",["will rains","is going to rain","rains"],1,"Signe visible : be going to."],["When I ___ home, I'll call you.",["will get","got","get"],2,"Après when, présent."],["We ___ buy a house. It's decided.",["are going to","will to","going"],0,"Intention déjà prise."],["I promise I ___ late.",["don't be","won't be","am not be"],1,"Promesse : will / won't."],["If it ___, we'll stay here.",["will rain","rains","rained"],1,"Après if : présent."],["I think he ___ win.",["will","is","does"],0,"Prédiction : will."],["What ___ you going to do?",["will","do","are"],2,"Are you going to…?"]]],
+['e8','A2','Comparer',["Adjectif court : -er than, the -est. Cheap, cheaper, the cheapest.","Adjectif long : more… than, the most…","Irréguliers : good/better/the best, bad/worse/the worst. Égalité : as… as."],[
+["This phone is ___ than mine.",["more cheap","cheaper","cheapest"],1,"Adjectif court : -er."],["She is the ___ person I know.",["most generous","more generous","generousest"],0,"Superlatif long : the most."],["My car is ___ than yours.",["gooder","better","best"],1,"Good, better, best."],["He is as tall ___ his father.",["than","that","as"],2,"As… as."],["It's the ___ day of my life!",["best","better","most good"],0,"Superlatif de good."],["Today is ___ than yesterday.",["badder","worst","worse"],2,"Bad, worse, worst."],["English is ___ than I thought.",["more easy","easier","easyer"],1,"Easy devient easier."],["This is ___ expensive than that.",["less","least","fewer"],0,"Less = moins."]]],
+['e9','A2','Prépositions de temps et de lieu',["Temps : at + heure, on + jour ou date, in + mois, année ou saison.","Lieu : in = dans, on = sur, at = à (un point).","For + durée, since + point de départ, during + nom."],[
+["The meeting is ___ Monday.",["in","on","at"],1,"Jour : on."],["I was born ___ 1980.",["in","on","at"],0,"Année : in."],["Let's meet ___ 6 o'clock.",["on","in","at"],2,"Heure : at."],["The keys are ___ the table.",["on","at","in"],0,"Sur : on."],["I've lived here ___ ten years.",["since","for","during"],1,"Durée : for."],["He's been here ___ Monday.",["since","for","in"],0,"Point de départ : since."],["We arrived ___ the airport.",["to","in","at"],2,"Arrive at + lieu précis."],["It's cold ___ winter.",["on","in","at"],1,"Saison : in."]]],
+['e10','A2','Can, must, should',["Can : capacité ou permission. Must et have to : obligation. Should : conseil.","Après un modal, base verbale sans to : I can swim.","Mustn't = interdit. Don't have to = pas obligé."],[
+["You ___ see a doctor.",["should","should to","shoulds"],0,"Conseil : should + base verbale."],["She can ___ three languages.",["speaks","to speak","speak"],2,"Après can, base verbale."],["You ___ smoke here. It's forbidden.",["don't have to","mustn't","needn't"],1,"Interdiction : mustn't."],["It's free. You ___ pay.",["don't have to","mustn't","can't to"],0,"Pas obligé : don't have to."],["___ I open the window?",["Do","Can","Am"],1,"Demander la permission."],["He ___ work on Sundays.",["have to","must to","has to"],2,"3e personne : has to."],["I ___ swim when I was five.",["could","can","was can"],0,"Can au passé : could."],["You ___ drive so fast.",["not should","shouldn't","don't should"],1,"Négation : shouldn't."]]],
+['e11','B1','Present perfect',["Have/has + participe passé. Il relie le passé au présent : I have lost my key (je ne l'ai toujours pas).","Avec ever, never, already, yet, just, for et since.","Moment précis du passé ? Alors prétérit : I lost it yesterday."],[
+["I ___ my keys. I can't get in.",["have lost","lost yesterday","lose"],0,"Résultat présent."],["___ you ever been to London?",["Did","Have","Are"],1,"Ever : present perfect."],["She has lived here ___ 2015.",["for","since","from"],1,"Point de départ : since."],["I ___ him last week.",["have seen","have saw","saw"],2,"Moment précis : prétérit."],["We haven't finished ___.",["yet","already","ever"],0,"Négation : yet, en fin de phrase."],["He has just ___.",["left","leave","leaving"],0,"Participe passé de leave."],["How long ___ you known her?",["do","are","have"],2,"Depuis combien de temps : have known."],["I've ___ eaten snails.",["ever","never","yet"],1,"Jamais, forme affirmative : never."]]],
+['e12','B1','Present perfect continu',["Have/has been + -ing : une action commencée avant et qui dure encore.","I have been working here for five years = je travaille ici depuis cinq ans.","Avec know, be ou have (posséder), on garde la forme simple."],[
+["I ___ here for ten years.",["work","am working","have been working"],2,"Le « depuis » français : have been + -ing."],["How long have you ___ English?",["been learning","learn","being learning"],0,"Have been + -ing."],["It ___ since this morning.",["is raining","has been raining","rains"],1,"Commencé ce matin, dure encore."],["I ___ him for years.",["have known","have been knowing","know"],0,"Know reste à la forme simple."],["She's tired: she has been ___ all day.",["work","worked","working"],2,"Been + -ing."],["They've been waiting ___ two hours.",["since","for","during"],1,"Durée : for."],["You're wet! ___ you been running?",["Have","Are","Did"],0,"Have you been + -ing."],["He ___ a car since May.",["has had","has been having","has"],0,"Posséder : forme simple."]]],
+['e13','B1','Used to et would',["Used to + base verbale : une habitude ou un état du passé, terminé. I used to smoke.","Be used to + -ing : être habitué à. I'm used to working late.","Négation : I didn't use to."],[
+["I ___ smoke, but I stopped.",["use to","used to","am used to"],1,"Habitude passée."],["I'm used to ___ early.",["get up","got up","getting up"],2,"Be used to + -ing."],["She didn't ___ like fish.",["use to","used to","using to"],0,"Après didn't : use."],["There ___ be a cinema here.",["was used to","used to","is used to"],1,"État passé terminé."],["He isn't used to ___ on the left.",["driving","drive","drove"],0,"Habitué à : -ing."],["Did you ___ play football?",["used to","using to","use to"],2,"Après did : use to."],["We ___ live in Lyon.",["used to","are used to","use to"],0,"On habitait à Lyon avant."],["You'll get used to ___ it.",["do","doing","done"],1,"Get used to + -ing."]]],
+['e14','B1','Conditionnels 1 et 2',["Type 1, possible : if + présent, will. If I have time, I will come.","Type 2, imaginaire : if + prétérit, would. If I had time, I would come.","Conseil : If I were you, I would…"],[
+["If I ___ rich, I would travel.",["am","were","will be"],1,"Imaginaire : if I were."],["If you call me, I ___ answer.",["will","would","did"],0,"Type 1."],["If he worked more, he ___ succeed.",["will","would","is"],1,"Type 2."],["What would you do if you ___ your job?",["lose","will lose","lost"],2,"If + prétérit."],["If it ___ tomorrow, we'll cancel.",["rains","will rain","would rain"],0,"Jamais will après if ici."],["If I ___ you, I'd wait.",["am","was being","were"],2,"Expression fixe."],["I ___ help you if I could.",["would","will","can"],0,"If I could → would."],["Unless you hurry, you ___ the train.",["would miss","will miss","missed"],1,"Unless = if not, type 1."]]],
+['e15','B1','Gérondif ou infinitif',["-ing après enjoy, avoid, finish, mind, suggest et après toute préposition.","To après want, decide, hope, need, plan, agree.","Stop + -ing = arrêter de. Stop to = s'arrêter pour."],[
+["I enjoy ___ motorbikes.",["to ride","riding","ride"],1,"Enjoy + -ing."],["She decided ___ early.",["to leave","leaving","leave"],0,"Decide + to."],["Thank you for ___ me.",["to help","help","helping"],2,"Préposition + -ing."],["Do you mind ___ the door?",["closing","to close","close"],0,"Mind + -ing."],["I want you ___ me.",["that you call","to call","calling"],1,"Want someone to do."],["He stopped ___ two years ago.",["to smoke","smoking","smoke"],1,"Arrêter de : -ing."],["I look forward to ___ you.",["meeting","meet","met"],0,"Ici to est une préposition : -ing."],["We hope ___ you soon.",["seeing","see","to see"],2,"Hope + to."]]],
+['e16','B2','Le passif',["Be + participe passé : The door was opened. By introduit l'auteur.","Be se met au temps voulu : is made, was made, has been made, will be made.","Il traduit souvent « on » : I was told that… = on m'a dit que…"],[
+["This lock ___ in Germany.",["is made","makes","is making"],0,"Présent passif."],["The parts ___ sent yesterday.",["are","were","have"],1,"Passé, pluriel : were."],["The camera has ___ repaired.",["being","be","been"],2,"Has been + participe passé."],["You ___ called tomorrow.",["will be","will","are be"],0,"Futur passif."],["The email was written ___ my boss.",["from","by","of"],1,"Auteur : by."],["I ___ that it was closed.",["told","was told","have told"],1,"On m'a dit : I was told."],["The system must ___ tested.",["be","been","to be"],0,"Modal + be + participe passé."],["The road is ___ repaired now.",["been","be","being"],2,"En cours : is being."]]],
+['e17','B2','Conditionnel 3 et regrets',["Passé imaginaire : if + had + participe passé, would have + participe passé.","If I had known, I would have come.","Regret : I should have called. I wish I had listened."],[
+["If I had known, I ___ come.",["would have","will have","had"],0,"Would have + participe passé."],["If you ___ me, I would have helped.",["asked","had asked","have asked"],1,"If + had + participe passé."],["I should ___ earlier.",["have left","had left","left"],0,"Should have + participe passé."],["I wish I ___ more time yesterday.",["have","had had","would have"],1,"Regret du passé : wish + had + participe passé."],["We wouldn't have been late if we ___ the train.",["took","would take","had taken"],2,"If + had taken."],["She could ___ hurt.",["have been","had been","be been"],0,"Could have been = aurait pu être."],["I wish I ___ Spanish. (now)",["speak","spoke","will speak"],1,"Regret du présent : wish + prétérit."],["You shouldn't ___ that.",["said","had said","have said"],2,"Shouldn't have + participe passé."]]],
+['e18','B2','Discours indirect',["On recule d'un temps : « I am tired » → He said he was tired.","Say something, tell someone something : He told me, he said to me.","Question indirecte : ordre de l'affirmation. I don't know where he is."],[
+["He ___ me he was busy.",["said","told","says"],1,"Tell + personne."],["She said she ___ tired.",["was","is being","be"],0,"Présent → prétérit."],["Do you know where ___?",["is the station","does the station","the station is"],2,"Question indirecte : sujet puis verbe."],["He asked me if I ___ help.",["can","could","will"],1,"Can → could."],["They said they ___ call back.",["would","will","are"],0,"Will → would."],["I asked her what time ___.",["was it","it was","is it"],1,"Pas d'inversion."],["He told me ___ wait.",["to","that","for"],0,"Ordre : tell someone to."],["She said she had ___ the email.",["send","sending","sent"],2,"Prétérit → had + participe passé."]]],
+['e19','B2','Pronoms relatifs',["Who pour les personnes, which pour les choses, that pour les deux.","Whose = dont le/la. Where pour un lieu.","Which, avec virgule, reprend toute la phrase : He was late, which annoyed me."],[
+["The man ___ called is a client.",["which","who","whose"],1,"Personne : who."],["The phone ___ I bought is broken.",["who","whose","that"],2,"Chose : that ou which."],["The woman ___ car was stolen is here.",["whose","who","which"],0,"Dont la voiture : whose."],["This is the office ___ I work.",["which","where","who"],1,"Lieu : where."],["He never calls, ___ is annoying.",["which","that","what"],0,"Reprend toute la phrase : which."],["___ I need is time.",["That","Which","What"],2,"Ce que : what."],["The person to ___ I spoke was kind.",["who","whom","which"],1,"Après préposition : whom (style soutenu)."],["Everything ___ he says is true.",["that","what","who"],0,"Après everything : that."]]],
+['e20','B2','Déduire et supposer',["Must = c'est sûrement : He must be tired. Can't = c'est impossible : It can't be true.","May et might = peut-être.","Au passé : must have, can't have, might have + participe passé."],[
+["He's yawning. He ___ be tired.",["must","can't","should to"],0,"Déduction certaine."],["It ___ be Paul: he's in Spain.",["mustn't","can't","may"],1,"Impossible : can't."],["Take a coat, it ___ rain.",["might","must to","can't"],0,"Possibilité : might."],["She must ___ forgotten.",["has","had","have"],2,"Must have + participe passé."],["They ___ have left already, I'm not sure.",["must","may","can't"],1,"Pas sûr : may ou might."],["You ___ be serious!",["can't","mustn't","may"],0,"Tu plaisantes : you can't be serious."],["The light is on. Someone ___ be there.",["can't","must","might not"],1,"Déduction logique."],["He can't have ___ that.",["say","says","said"],2,"Can't have + participe passé."]]]
+],es:[
+['s1','A1','Ser ou estar',["Ser : identité, origine, métier, caractère, heure. Soy francés.","Estar : lieu, état passager, résultat. Estoy cansado. Está en Madrid.","Hay = il y a."],[
+["___ francés.",["Estoy","Soy","Hay"],1,"Nationalité : ser."],["Madrid ___ en España.",["es","hay","está"],2,"Lieu : estar."],["Hoy ___ cansado.",["estoy","soy","tengo"],0,"État passager : estar."],["___ un banco cerca.",["Está","Hay","Es"],1,"Il y a : hay."],["¿Qué hora ___?",["es","está","hay"],0,"L'heure : ser."],["Mi hermana ___ médica.",["está","hay","es"],2,"Métier : ser."],["La puerta ___ abierta.",["es","está","hay"],1,"Résultat : estar."],["¿Dónde ___ los aseos?",["están","son","hay"],0,"Lieu, pluriel : están."]]],
+['s2','A1','Présent régulier',["-ar : hablo, hablas, habla, hablamos, habláis, hablan.","-er : como, comes, come, comemos, coméis, comen.","-ir : vivo, vives, vive, vivimos, vivís, viven. Usted prend la forme de él."],[
+["Yo ___ español.",["habla","hablo","hablas"],1,"Yo : -o."],["Nosotros ___ en París.",["vivimos","viven","vivemos"],0,"-ir : vivimos."],["¿Usted ___ carne?",["comes","come","como"],1,"Usted : 3e personne."],["Ellos ___ mucho.",["trabaja","trabajáis","trabajan"],2,"Ellos : -an."],["Tú ___ agua.",["bebes","bebe","bebo"],0,"Tú : -es."],["Mi amigo ___ un libro.",["leo","leen","lee"],2,"Él : -e."],["Vosotros ___ bien.",["habláis","hablan","hablamos"],0,"Vosotros : -áis."],["Yo ___ la puerta.",["abre","abro","abres"],1,"Yo : -o."]]],
+['s3','A1','Verbes irréguliers au présent',["Ir : voy, vas, va, vamos, vais, van. Tener : tengo, tienes, tiene, tenemos, tenéis, tienen.","Hacer : hago. Poder : puedo, puedes, puede, podemos. Querer : quiero.","L'âge, la faim et la soif : tener. Tengo hambre. Obligation : tener que."],[
+["Yo ___ 40 años.",["soy","tengo","estoy"],1,"L'âge : tener."],["Nosotros ___ a la playa.",["vamos","vais","imos"],0,"Ir : vamos."],["¿___ ayudarme?",["Pode","Puedo","Puede"],2,"Usted puede."],["Yo ___ deporte.",["hago","hace","haco"],0,"Hacer : hago."],["Ella ___ un café.",["quere","quiere","quiero"],1,"E devient ie : quiere."],["___ que trabajar.",["Tengo","Soy","Estoy"],0,"Obligation : tener que."],["Ellos ___ en coche.",["va","van","vamos"],1,"Ellos van."],["¿Tú ___ sed?",["eres","estás","tienes"],2,"La soif : tener."]]],
+['s4','A2','Gustar',["Gustar fonctionne comme « plaire » : me gusta el café, me gustan los perros.","Me, te, le, nos, os, les. Pour insister : A mí me gusta.","Doler marche pareil : me duele la cabeza."],[
+["Me ___ el vino.",["gusto","gusta","gustan"],1,"Singulier : gusta."],["Me ___ las motos.",["gustan","gusta","gustas"],0,"Pluriel : gustan."],["¿Te ___ viajar?",["gustas","gustan","gusta"],2,"Avec un verbe : gusta."],["A ella ___ gusta bailar.",["la","le","se"],1,"À elle : le."],["A nosotros ___ gusta el mar.",["nos","os","les"],0,"À nous : nos."],["Me ___ la espalda.",["dolor","duelen","duele"],2,"Singulier : duele."],["A mí no ___ gusta.",["me","mi","yo"],0,"A mí me gusta."],["Me ___ los pies.",["duele","duelen","dolen"],1,"Pluriel : duelen."]]],
+['s5','A2','Passé composé et passé simple',["Pretérito perfecto : he, has, ha, hemos, habéis, han + participe (-ado, -ido). Période encore en cours : hoy, esta semana.","Indefinido : action terminée à un moment passé, ayer. Hablé, comí, viví.","Irréguliers : fui (ir/ser), hice, tuve, estuve. Participes : hecho, visto, dicho."],[
+["Hoy ___ mucho.",["trabajé","he trabajado","trabajo ayer"],1,"Hoy : he + participe."],["Ayer ___ al cine.",["fui","he ido","voy"],0,"Ayer : indefinido."],["¿Has ___ esta película?",["veído","viste","visto"],2,"Ver : visto."],["El año pasado ___ a Lisboa.",["viajé","he viajado","viajo"],0,"Moment terminé."],["Todavía no ___ comido.",["ha","he","soy"],1,"Yo : he."],["¿Qué ___ ayer?",["has hecho","haces","hiciste"],2,"Ayer : hiciste."],["Nosotros ___ llegado.",["hemos","habemos","somos"],0,"Hemos."],["Ella ___ una moto en 2020.",["compró","ha comprado","compra"],0,"Date passée : compró."]]],
+['s6','A2','Imparfait',["-ar : hablaba, hablabas, hablaba, hablábamos… -er et -ir : comía, vivía…","Il décrit une habitude ou un décor dans le passé.","Trois irréguliers seulement : era (ser), iba (ir), veía (ver)."],[
+["De niño ___ al fútbol.",["jugué","jugaba","juego"],1,"Habitude passée."],["Antes ___ en Lyon.",["vivía","vivió","vivo"],0,"État passé."],["Cuando ___ joven, viajaba mucho.",["era","fui","estaba"],0,"Ser : era."],["Nosotros ___ a la playa cada verano.",["fuimos","vamos","íbamos"],2,"Ir : íbamos."],["Ella ___ la tele cuando llegué.",["vio","veía","ve"],1,"Action en cours : veía."],["___ sol y hacía calor.",["Hubo","Hay","Había"],2,"Décor : había."],["Yo ___ mucho café.",["bebía","bebí ayer","bebo antes"],0,"Habitude : bebía."],["Ellos ___ cansados.",["estuvo","estaban","están ayer"],1,"Description : estaban."]]],
+['s7','A2','Futur et projets',["Ir a + infinitif : voy a comer. C'est la forme la plus courante.","Futur : infinitif + é, ás, á, emos, éis, án. Hablaré.","Irréguliers : tendré, haré, podré, diré, vendré."],[
+["Mañana voy ___ trabajar.",["de","a","por"],1,"Ir a + infinitif."],["¿Qué ___ a hacer?",["vas","ves","irás"],0,"Tú vas a."],["El año que viene ___ a España.",["viajaré","viajé","viajaba"],0,"Futur."],["Mañana ___ sol.",["hago","hará","hacerá"],1,"Hacer : hará."],["Nosotros ___ a cenar.",["vamos","van","vais"],0,"Vamos a."],["Yo ___ más tiempo.",["teneré","tengo mañana","tendré"],2,"Tener : tendré."],["Ellos ___ mañana.",["llegarán","llegaron","llegaban"],0,"Futur : -án."],["¿___ venir el lunes?",["Poderás","Podrás","Pudiste"],1,"Poder : podrás."]]],
+['s8','B1','Por, para et subjonctif',["Para : but, destinataire, délai. Es para ti. Por : cause, échange, passage. Gracias por todo.","Subjonctif après querer que, espero que, es importante que : quiero que vengas.","Formation : hable, hables… / coma, viva. Irréguliers : sea, vaya, tenga, haga."],[
+["Este regalo es ___ ti.",["por","para","a"],1,"Destinataire : para."],["Gracias ___ tu ayuda.",["por","para","de"],0,"Cause : por."],["Quiero que ___ conmigo.",["vienes","vendrás","vengas"],2,"Querer que + subjonctif."],["Estudio ___ aprender.",["para","por","de"],0,"But : para."],["Espero que ___ bien.",["estás","estés","eres"],1,"Espero que + subjonctif."],["Pasamos ___ el centro.",["para","por","en a"],1,"Passage : por."],["Es importante que lo ___.",["haces","harás","hagas"],2,"Subjonctif de hacer."],["Lo necesito ___ el lunes.",["para","por","a"],0,"Délai : para."]]]
+],pt:[
+['p1','A1','Ser, estar et ficar',["Ser : identité, origine, métier. Sou francês.","Estar : état passager. Estou cansado. Ficar : l'emplacement fixe d'un lieu. O hotel fica no centro.","Há = il y a."],[
+["Eu ___ francês.",["estou","sou","fico"],1,"Nationalité : ser."],["Hoje ___ cansado.",["estou","sou","há"],0,"État passager : estar."],["O hotel ___ no centro.",["há","está sendo","fica"],2,"Emplacement fixe : ficar."],["___ um banco aqui perto?",["Há","É","Está"],0,"Il y a : há."],["Ela ___ médica.",["está","é","fica"],1,"Métier : ser."],["Nós ___ em casa.",["somos","há","estamos"],2,"On y est en ce moment : estar."],["Que horas ___?",["são","estão","há"],0,"L'heure, pluriel : são."],["A sopa ___ quente.",["é de","está","há"],1,"État : estar."]]],
+['p2','A1','Présent régulier',["-ar : falo, falas, fala, falamos, falam.","-er : como, comes, come, comemos, comem. -ir : abro, abres, abre, abrimos, abrem.","Tu avec les proches. Você ou o senhor prennent la 3e personne."],[
+["Eu ___ português.",["fala","falo","falas"],1,"Eu : -o."],["Nós ___ em Paris.",["moramos","moram","moremos"],0,"-ar : -amos."],["Tu ___ carne?",["come","como","comes"],2,"Tu : -es."],["Eles ___ muito.",["trabalha","trabalham","trabalhamos"],1,"Eles : -am."],["O senhor ___ inglês?",["fala","falas","falo"],0,"3e personne."],["Ela ___ a porta.",["abro","abrem","abre"],2,"Ela : -e."],["Nós ___ água.",["bebemos","bebimos","bebem"],0,"-er : -emos."],["Eu ___ um livro.",["compra","compras","compro"],2,"Eu : -o."]]],
+['p3','A1','Verbes irréguliers au présent',["Ir : vou, vais, vai, vamos, vão. Ter : tenho, tens, tem, temos, têm.","Fazer : faço, faz. Poder : posso, pode. Querer : quero, quer.","L'âge, la faim et la soif : ter. Tenho fome. Obligation : ter de ou ter que."],[
+["Eu ___ 40 anos.",["sou","tenho","estou"],1,"L'âge : ter."],["Nós ___ à praia.",["vamos","vão","imos"],0,"Ir : vamos."],["___ ajudar-me?",["Posso","Podem eu","Pode"],2,"Pode ajudar-me ?"],["Eu ___ desporto.",["faço","faz","fazo"],0,"Fazer : faço."],["Ela ___ um café.",["quere","quer","quero"],1,"Querer : quer."],["Eu ___ de trabalhar.",["tenho","sou","vou"],0,"Obligation : ter de."],["Eles ___ de carro.",["vai","vamos","vão"],2,"Ir : vão."],["Tu ___ sede?",["és","tens","estás"],1,"La soif : ter."]]],
+['p4','A1','Articles et contractions',["O, a, os, as. Avec de : do, da, dos, das. Avec em : no, na, nos, nas.","Avec a : ao, à, aos, às. Avec por : pelo, pela.","L'article s'emploie devant les prénoms et les possessifs : a minha casa, o João."],[
+["Eu moro ___ Portugal.",["no","em","na"],1,"Portugal n'a pas d'article."],["O livro está ___ mesa.",["na","no","em o"],0,"Em + a = na."],["A porta ___ carro.",["de","da","do"],2,"De + o = do."],["Vou ___ supermercado.",["ao","à","a o"],0,"A + o = ao."],["Vou ___ praia.",["ao","à","na"],1,"A + a = à."],["___ minha casa é grande.",["O","—","A"],2,"Article devant le possessif."],["Ele vive ___ França.",["em","no","na a"],0,"On dit em França."],["Passo ___ parque.",["pelo","pela","por a"],0,"Por + o = pelo."]]],
+['p5','A2','Gostar de et pronoms',["Gostar est toujours suivi de de : gosto de café, gosto da praia.","Au Portugal, le pronom se place après le verbe avec un trait d'union : chamo-me, ajude-me.","Il passe devant avec une négation, que ou une question avec mot interrogatif : não me chamo."],[
+["Gosto ___ viajar.",["de","a","—"],0,"Gostar de."],["Gosto ___ praia.",["de o","da","a"],1,"De + a = da."],["Eu ___ Marc.",["me chamo","chamo","chamo-me"],2,"Après le verbe au Portugal."],["Não ___ lembro.",["me","-me","mim"],0,"Négation : pronom devant."],["Tu ___ de música?",["gosta","gostas","gosto"],1,"Tu gostas."],["Nós ___ do vinho.",["gostamos","gostam","gosta"],0,"Nós gostamos."],["Como ___ chama?",["-se","lhe","se"],2,"Mot interrogatif : pronom devant."],["Ajude-___, por favor.",["mim","me","eu"],1,"Ajude-me."]]],
+['p6','A2','Le passé (pretérito perfeito)',["Le Portugais n'a qu'un temps pour « j'ai parlé » et « je parlai » : falei.","-ar : falei, falaste, falou, falámos, falaram. -er : comi, comeste, comeu, comemos, comeram. -ir : abri, abriu, abriram.","Irréguliers : fui (ir/ser), tive, fiz, estive, vi."],[
+["Ontem ___ com ela.",["falo","falei","falava sempre"],1,"Falar : falei."],["Nós ___ peixe ontem.",["comemos","comeram","comíamos"],0,"Comer : comemos."],["Eu ___ ao cinema.",["vou ontem","ia ontem","fui"],2,"Ir : fui."],["Ela ___ um carro em 2020.",["comprou","comprei","compra"],0,"Ela : -ou."],["O que ___ ontem?",["fazes","fizeste","faz"],1,"Tu fizeste."],["Eles ___ tarde.",["chegou","chegaram","chegam ontem"],1,"Eles : -aram."],["Eu ___ um acidente.",["tive","tenho ontem","teve"],0,"Ter : tive."],["Tu ___ o filme?",["vês ontem","vi","viste"],2,"Ver : viste."]]],
+['p7','A2','Imparfait et action en cours',["Imparfait : falava, comia, abria. Irréguliers : era (ser), tinha (ter), vinha (vir), punha (pôr).","Il sert aussi à demander poliment : Queria um café.","Action en cours au Portugal : estar a + infinitif. Estou a comer."],[
+["___ um café, por favor.",["Queria","Quis","Quererei"],0,"Demande polie."],["Estou ___ trabalhar.",["em","a","de"],1,"Estar a + infinitif."],["Antes eu ___ em Lyon.",["morei ontem","moro","morava"],2,"État passé."],["Quando ___ criança, jogava futebol.",["era","fui","estava"],0,"Ser : era."],["O que estás a ___?",["fazendo","fazer","faz"],1,"Estar a + infinitif."],["Eu ___ muito tempo livre.",["tinha","tenia","tem"],0,"Ter : tinha."],["Ela estava ___ dormir.",["de","a","em"],1,"Estava a dormir."],["Nós ___ ao mar todos os verões.",["fomos ontem","vamos antes","íamos"],2,"Ir : íamos."]]],
+['p8','B1','Futur et subjonctif',["Ir + infinitif, sans préposition : vou comer. Futur : falarei, terei, farei.","Subjonctif présent après querer que, espero que, talvez : quero que venhas.","Subjonctif futur après se et quando : se eu tiver tempo, quando chegares."],[
+["Amanhã ___ trabalhar.",["vou a","vou","fui"],1,"Pas de préposition."],["O que ___ fazer?",["vais","vais a","ides a"],0,"Ir + infinitif."],["Quero que ___ comigo.",["vens","virás","venhas"],2,"Querer que + subjonctif."],["Espero que ___ bem.",["estejas","estás","estarás"],0,"Espero que + subjonctif."],["Se eu ___ tempo, vou.",["tenho","tiver","terei"],1,"Subjonctif futur après se."],["Quando ___, liga-me.",["chegares","chegas","chegaste"],0,"Subjonctif futur après quando."],["Talvez ___ amanhã.",["chove","choverá","chova"],2,"Talvez + subjonctif."],["Eu ___ mais tempo no verão.",["terei","tererei","tive"],0,"Ter : terei."]]]
+]};
+/* ================= Apprentissage : navigation ================= */
+const AP_TABS=['appr','moto','langues','lang'];
+const apSnap=()=>({tab:R.tab,mo:R.mo,moS:R.moS,lg:R.lg,lv:R.lv});
+function apGo(o){const a=apSnap(),b={...a,...o};if(JSON.stringify(a)!==JSON.stringify(b)){(R.stk=R.stk||[]).push(a);Object.assign(R,o);pushNav();}render();window.scrollTo(0,0);}
+function apPop(){const n=R.popN||1;R.popN=0;let s=null;for(let i=0;i<n&&R.stk.length;i++)s=R.stk.pop();if(s)Object.assign(R,s);render();window.scrollTo(0,0);}
+function apRoot(o){const st=R.stk||[];let i=st.length-1;while(i>=0&&!Object.keys(o).every(k=>st[i][k]===o[k]))i--;if(i<0){apGo(o);return;}R.popN=st.length-i;history.go(-R.popN);}
+const apTile=(ic,t,sub,act,pct)=>`<div class="tile" style="min-height:128px;padding:14px" onclick="${act}"><div style="font-size:32px;line-height:1">${ic}</div><div style="font-size:17px;font-weight:700;margin-top:10px">${t}</div><div class="s" style="margin-top:2px">${sub}</div>${pct!=null?`<div class="bar" style="margin-top:auto"><i style="width:${pct}%"></i></div>`:''}</div>`;
+V.appr=()=>{const due=lDueAll();return ['🎓 Apprentissage',`<div class="catgrid">${apTile('🏍️','Permis moto',`${mCount()} séance${mCount()>1?'s':''} sur ${MOTO.length}`,"apGo({tab:'moto',mo:'home'})",mCount()/MOTO.length*100)}${apTile('🌍','Langues',due?`${due} à réviser`:'anglais, espagnol, portugais',"apGo({tab:'langues'})")}</div>`];};
+
+/* ================= Langues : moteur ================= */
+const LANGS={en:{f:'🇬🇧',n:'Anglais',c:1,v:'en-GB'},es:{f:'🇪🇸',n:'Espagnol',c:2,v:'es-ES'},pt:{f:'🇵🇹',n:'Portugais',c:3,v:'pt-PT'}};
+const LVLS=['A1','A2','B1','B2'],BOX=[0,1,3,7,14,30];
+const lvS=(a,b)=>LVLS.indexOf(a[3])-LVLS.indexOf(b[3]);
+const LT={},LI={};/* thèmes et éléments par langue */
+Object.keys(LANGS).forEach(lg=>{const c=LANGS[lg].c,mk=(p,l,col)=>l.map(t=>({p,id:t[0],ic:t[1],t:t[2],lv:t[3],items:t[4].split('\n').map((x,i)=>{const a=x.split('|').map(y=>y.trim());return {key:`${p}.${t[0]}.${i}`,fr:a[0],tg:a[col]};})}));
+  LT[lg]={v:mk('v',LV_ALL,c).concat(lg==='en'?mk('v',LV_EN,1):[]),p:mk('p',LP_ALL,c).concat(lg==='en'?mk('p',LP_EN,1):[]),g:LG[lg]};
+  ['v','p'].forEach(k=>LT[lg][k].sort((a,b)=>LVLS.indexOf(a.lv)-LVLS.indexOf(b.lv)));
+  LI[lg]={};['v','p'].forEach(k=>LT[lg][k].forEach(t=>t.items.forEach(x=>LI[lg][x.key]={...x,k,th:t})));
+  LG[lg].forEach(g=>g[4].forEach((q,i)=>LI[lg][`g.${g[0]}.${i}`]={k:'g',g,q}));});
+const IRR=L_IRR.split('\n').map(l=>l.split('|'));IRR.forEach(v=>LI.en['i.'+v[0]]={k:'i',v});
+function LS(lg){if(!S.lang)S.lang={};const L=S.lang;if(L.type==null)L.type=false;if(!L[lg])L[lg]={w:{},g:{},days:[],lvl:'A1'};return L[lg];}
+const lw=(lg,key)=>LS(lg).w[key];
+const lKnown=(lg,items)=>items.filter(x=>(lw(lg,x.key)||{}).b>=1).length;
+const lDue=lg=>{const w=((S.lang||{})[lg]||{}).w||{},t=TODAY();return Object.keys(w).filter(k=>LI[lg][k]&&w[k].d<=t);};
+const lDueAll=()=>Object.keys(LANGS).reduce((a,l)=>a+lDue(l).length,0);
+function lStreak(lg){const s=new Set(LS(lg).days);let d=TODAY(),n=0;if(!s.has(d))d=addDays(d,-1);while(s.has(d)){n++;d=addDays(d,-1);}return n;}
+const lWords=lg=>Object.keys(LS(lg).w).filter(k=>/^[vi]\./.test(k)&&LS(lg).w[k].b>=2).length;
+/* --- Voix --- */
+let VOX=[];try{const f=()=>{VOX=speechSynthesis.getVoices();};f();speechSynthesis.onvoiceschanged=f;}catch(e){}
+const voxOf=lg=>{const n=x=>x.lang.replace('_','-').toLowerCase(),w=LANGS[lg].v.toLowerCase();return VOX.find(x=>n(x)===w)||VOX.find(x=>n(x).startsWith(lg));};
+function say(lg,txt,slow){try{if(!window.speechSynthesis)throw 0;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(String(txt).replace(/\([^)]*\)/g,'').replace(/\//g,', '));u.lang=LANGS[lg].v;const v=voxOf(lg);if(v)u.voice=v;else if(VOX.length)toast("Voix absente : ajoute-la dans Android, Synthèse vocale");u.rate=slow?.65:.92;speechSynthesis.speak(u);}catch(e){toast('Lecture vocale indisponible ici');}}
+const sayB=(lg,t)=>`<button class="ib" title="Écouter" onclick="event.stopPropagation();say('${lg}',this.dataset.t)" data-t="${esc(t)}">🔊</button>`;
+/* --- Fabrication des questions --- */
+const lNorm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,"'").replace(/\([^)]*\)/g,'').replace(/[.,;:!?¿¡]/g,'').replace(/\s+/g,' ').trim();
+const lStrip=s=>lNorm(s).replace(/^(to|the|a|an|el|la|los|las|o|os|as) /,'');
+function lCheck(given,tg){const g=lStrip(given);return !!g&&tg.split('/').some(x=>lStrip(x)===g);}
+function lQ(lg,key,plain){const it=LI[lg][key];if(!it)return null;const pick=(right,pool)=>{const seen=new Set([lNorm(right)]),o=[];shuf(pool).forEach(x=>{const n=lNorm(x);if(o.length<3&&!seen.has(n)){seen.add(n);o.push(x);}});const all=shuf([right,...o]);return {o:all,ok:all.indexOf(right)};};
+  if(it.k==='g'){const [q,o,ok,ex]=it.q,ord=shuf(o.map((_,i)=>i));return {key,k:'mc',sub:it.g[2],q,o:ord.map(i=>o[i]),ok:ord.indexOf(ok),ex,say:q.replace(/___/,o[ok]==='—'?'':o[ok]).replace(/\s+/g,' ')};}
+  if(it.k==='i'){const v=it.v,c=Math.random()<.5?1:2,reg=v[0].endsWith('e')?v[0]+'d':v[0]+'ed',pool=[reg,v[3-c],v[0],...shuf(IRR).slice(0,6).map(x=>x[c])],r=v[c],seen=new Set([r]),o=[];pool.forEach(x=>{if(o.length<3&&!seen.has(x)){seen.add(x);o.push(x);}});const all=shuf([r,...o]);
+    return {key,k:'mc',sub:c===1?'Prétérit (hier, je…)':'Participe passé (I have…)',q:`${v[0]} (${v[3]})`,o:all,ok:all.indexOf(r),ex:`${v[0]}, ${v[1]}, ${v[2]} : ${v[3]}`,say:`${v[0]}, ${v[1]}, ${v[2]}`};}
+  const same=it.th.items.filter(x=>x.key!==key&&lNorm(x.tg)!==lNorm(it.tg)),b=(lw(lg,key)||{b:0}).b,n=LANGS[lg].n.toLowerCase(),words=it.tg.replace(/[¿¡.,!?]/g,'').split(' ');
+  let ks=['f2t','t2f'];if(voxOf(lg)&&!plain)ks.push('lis');if(it.k==='p'&&words.length>=3&&!plain)ks.push('ord','ord');if(S.lang.type&&it.k==='v'&&b>=1&&!plain)ks=['type'];
+  const k=ks[Math.floor(Math.random()*ks.length)],base={key,ex:`${it.fr} = ${it.tg}`,say:it.tg};
+  if(k==='type')return {...base,k:'type',sub:`Écris en ${n}`,q:it.fr,a:it.tg};
+  if(k==='ord')return {...base,k:'ord',sub:'Remets les mots dans l\'ordre',q:it.fr,w:shuf(words),a:words.join(' ')};
+  if(k==='f2t')return {...base,k:'mc',sub:`En ${n}`,q:it.fr,...pick(it.tg,same.map(x=>x.tg))};
+  return {...base,k:'mc',lis:k==='lis',sub:k==='lis'?'Écoute et trouve le sens':'En français',q:it.tg,...pick(it.fr,same.map(x=>x.fr))};}
+/* --- Séances --- */
+const lOrd=(lg,keys)=>shuf(keys).sort((a,b)=>((lw(lg,a)||{b:-1}).b)-((lw(lg,b)||{b:-1}).b));
+const lNextTh=(lg,k)=>{const m=LVLS.indexOf(LS(lg).lvl),l=LT[lg][k].filter(t=>LVLS.indexOf(t.lv)>=m);return l.concat(LT[lg][k]).find(t=>lKnown(lg,t.items)<t.items.length);};
+const lGPass=(lg,id)=>(LS(lg).g[id]||0)>=7;
+const lNextG=lg=>{const m=LVLS.indexOf(LS(lg).lvl),l=LT[lg].g.filter(g=>LVLS.indexOf(g[1])>=m);return l.concat(LT[lg].g).find(g=>!lGPass(lg,g[0]));};
+function lStart(kind,id){const lg=R.lg,L=LS(lg);let keys=[],t='';const un=l=>l.filter(k=>!lw(lg,k));
+  if(kind==='day'){keys=shuf(lDue(lg)).slice(0,10);const v=lNextTh(lg,'v'),p=lNextTh(lg,'p'),g=lNextG(lg);
+    if(v)keys.push(...un(v.items.map(x=>x.key)).slice(0,6));if(p)keys.push(...un(p.items.map(x=>x.key)).slice(0,3));if(g)keys.push(...lOrd(lg,g[4].map((_,i)=>`g.${g[0]}.${i}`)).slice(0,3));keys=[...new Set(keys)];if(keys.length<12)keys=[...new Set([...keys,...lOrd(lg,Object.keys(L.w).filter(k=>LI[lg][k]))])].slice(0,12);t='Séance du jour';}
+  else if(kind==='rev'){keys=shuf(lDue(lg)).slice(0,15);t='Révision';}
+  else if(kind==='irr'){keys=lOrd(lg,IRR.map(v=>'i.'+v[0])).slice(0,15);t='Verbes irréguliers';}
+  else if(kind==='g'){const g=LG[lg].find(x=>x[0]===id);keys=g[4].map((_,i)=>`g.${id}.${i}`);t=g[2];}
+  else if(kind==='test'){LVLS.forEach(l=>keys.push(...shuf(LG[lg].filter(g=>g[1]===l).flatMap(g=>g[4].map((_,i)=>`g.${g[0]}.${i}`))).slice(0,5)));t='Test de niveau';}
+  else{const th=LT[lg][kind].find(x=>x.id===id);keys=lOrd(lg,th.items.map(x=>x.key)).slice(0,12);t=th.t;}
+  if(!keys.length){toast('Rien à réviser pour le moment');return;}
+  if(kind!=='test'&&kind!=='day')keys=shuf(keys);if(kind==='day')keys=shuf(keys);
+  S.lang.run={lg,kind,id:id||null,t,i:0,n:keys.length,items:keys.map(k=>lQ(lg,k)),res:[],a:null,end:false};save();
+  if(R.lv==='quiz'){render();window.scrollTo(0,0);lAuto();}else{apGo({tab:'lang',lv:'quiz'});lAuto();}}
+const lRun=()=>(S.lang||{}).run;
+function lAuto(){const r=lRun();if(r&&!r.end&&r.a==null&&r.items[r.i].lis)setTimeout(()=>say(r.lg,r.items[r.i].say),250);}
+function lDo(a){const r=lRun();if(!r||r.end||r.a!=null)return;const q=r.items[r.i];let g;
+  if(q.k==='mc')g=a===q.ok;else if(q.k==='type'){a=($('#ltx')||{}).value||'';if(!a.trim()){toast('Écris ta réponse');return;}g=lCheck(a,q.a);}else{a=(r.pk||[]).map(i=>q.w[i]).join(' ');if(!a||r.pk.length<q.w.length){toast('Utilise tous les mots');return;}g=a===q.a;}
+  r.a=a;r.good=g;const retry=r.i>=r.n;if(!retry)r.res[r.i]=g;
+  if(r.kind!=='test'){const W=LS(r.lg).w,x=W[q.key]||{b:0};if(!retry||!g){x.b=g?Math.min(x.b+1,5):0;x.d=addDays(TODAY(),BOX[x.b]);W[q.key]=x;}else{x.b=1;x.d=addDays(TODAY(),1);W[q.key]=x;}
+    if(!g&&r.items.length<r.n+12)r.items.push(lQ(r.lg,q.key));}
+  save();if(r.kind==='test'){lNext();return;}render();say2(r.lg,q.say);}
+const say2=(lg,t)=>{if(voxOf(lg))say(lg,t);};
+function lPick(i){const r=lRun();if(!r||r.a!=null)return;r.pk=r.pk||[];const p=r.pk.indexOf(i);if(p>=0)r.pk.splice(p,1);else r.pk.push(i);save();render();}
+function lNext(){const r=lRun();if(!r||r.end)return;r.a=null;r.good=null;r.pk=[];if(r.i<r.items.length-1){r.i++;save();render();window.scrollTo(0,0);lAuto();return;}
+  r.end=true;r.sc=r.res.filter(Boolean).length;const L=LS(r.lg);if(!L.days.includes(TODAY()))L.days=[...L.days,TODAY()].slice(-400);
+  if(r.kind==='g')L.g[r.id]=Math.max(L.g[r.id]||0,r.sc);
+  if(r.kind==='test'){let k=0;while(k<3&&r.res.slice(k*5,k*5+5).filter(Boolean).length>=4)k++;r.lvl=LVLS[k];L.lvl=LVLS[k];L.tested=TODAY();}
+  save();render();window.scrollTo(0,0);}
+function lQuizV(){const r=lRun();if(!r){R.lv='home';return V.lang();}const L=LANGS[r.lg];if(r.end)return [r.t,lResV(r)];
+  const q=r.items[r.i],sh=r.a!=null,re=r.i>=r.n;let body='';
+  const big=q.lis&&!sh?`<div style="text-align:center;padding:8px 0"><button class="btn p" style="font-size:30px;padding:16px 28px" onclick="say('${r.lg}',lRun().items[lRun().i].say)">🔊</button> <button class="btn" onclick="say('${r.lg}',lRun().items[lRun().i].say,1)">Plus lent</button></div>`:`<div style="font-size:21px;font-weight:700;margin-top:4px">${esc(q.q)}</div>`;
+  if(q.k==='mc')body=q.o.map((o,i)=>{const st=sh?(i===q.ok?'border-color:var(--ok);background:rgba(76,195,138,.14)':i===r.a?'border-color:var(--ko);background:rgba(240,107,107,.14)':'opacity:.5'):'';return `<button class="btn" style="display:block;width:100%;text-align:left;margin-top:8px;padding:14px 12px;font-weight:500;font-size:16px;${st.replace(/^opacity:\.5$/,'opacity:.5')}" onclick="lDo(${i})">${esc(o)}</button>`;}).join('');
+  else if(q.k==='type')body=sh?`<div style="margin-top:10px;font-size:18px;color:${r.good?'var(--ok)':'var(--ko)'}">${esc(r.a)}</div>`:`<input id="ltx" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:12px;font-size:18px" placeholder="Accents facultatifs" onkeydown="if(event.key==='Enter')lDo()">`;
+  else{const pk=r.pk||[];body=`<div style="min-height:54px;margin-top:12px;padding:8px;border:1px dashed var(--line);border-radius:12px;display:flex;flex-wrap:wrap;gap:6px">${pk.map(i=>`<button class="btn p" onclick="lPick(${i})">${esc(q.w[i])}</button>`).join('')}</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${q.w.map((w,i)=>pk.includes(i)?'':`<button class="btn" onclick="lPick(${i})">${esc(w)}</button>`).join('')}</div>`;}
+  return [r.t,`<div style="display:flex;align-items:center"><span class="badge">${re?'On reprend une erreur':`${L.f} Question ${r.i+1} / ${r.n}`}</span></div><div class="bar"><i style="width:${(r.i+(sh?1:0))/r.items.length*100}%"></i></div>
+  <div class="card"><div class="s">${esc(q.sub)}</div>${big}${body}</div>
+  ${sh?`<div class="card" style="border-color:${r.good?'var(--ok)':'var(--ko)'};display:flex;gap:10px;align-items:center"><div class="grow"><div class="t" style="color:${r.good?'var(--ok)':'var(--ko)'}">${r.good?'Bonne réponse':'À revoir'}</div><div style="margin-top:3px">${esc(q.ex)}</div>${q.key[0]==='g'?`<div class="s" style="margin-top:3px">${esc(q.say)}</div>`:''}</div>${sayB(r.lg,q.say)}</div><button class="btn p" style="width:100%;padding:15px;font-size:16px" onclick="lNext()">${r.i===r.items.length-1?'Voir mon résultat':'Continuer'}</button>`
+   :q.k==='mc'?(r.kind==='test'?`<button class="btn" style="width:100%" onclick="lDo(-1)">Je ne sais pas</button>`:''):`<button class="btn p" style="width:100%;padding:15px;font-size:16px" onclick="lDo()">Valider</button>`}`];}
+function lResV(r){const ok=r.sc/r.n>=.8,bad=r.items.slice(0,r.n).filter((_,i)=>!r.res[i]);
+  if(r.kind==='test')return `<div class="card" style="text-align:center;padding:22px 14px"><div class="s">Ton point de départ</div><div style="font-size:44px;font-weight:800;color:var(--ac)">${r.lvl}</div><div>${r.sc} bonnes réponses sur ${r.n}</div><div class="s" style="margin-top:8px">${LVLS.map((l,k)=>`${l} : ${r.res.slice(k*5,k*5+5).filter(Boolean).length}/5`).join(' · ')}</div></div><div class="s" style="margin:0 2px 10px">Résultat indicatif, basé sur la grammaire. Tes séances commencent maintenant à ce niveau.</div><button class="btn p" style="width:100%;padding:15px" onclick="lStart('day')">Faire ma première séance</button><button class="btn" style="width:100%;margin-top:8px" onclick="lHome()">Retour</button>`;
+  return `<div class="card" style="text-align:center;padding:22px 14px"><div style="font-size:40px;font-weight:800;color:${ok?'var(--ok)':'var(--wa)'}">${r.sc} / ${r.n}</div><div style="margin-top:4px">${ok?'Bien joué.':'Tes erreurs reviendront dans la prochaine révision.'}</div><div class="s" style="margin-top:4px">🔥 ${lStreak(r.lg)} jour${lStreak(r.lg)>1?'s':''} de suite</div></div>
+  <div class="actions col" style="margin-top:0"><button class="btn p" onclick="lStart('${r.kind}'${r.id?`,'${r.id}'`:''})">${r.kind==='day'?'Encore une séance':'Recommencer'}</button><button class="btn" onclick="lHome()">Retour</button></div>
+  ${bad.length?`<div class="card"><h3>À retenir</h3><div class="list">${bad.map(q=>`<div class="row"><div class="grow"><div>${esc(q.ex)}</div>${q.key[0]==='g'?`<div class="s">${esc(q.say)}</div>`:''}</div>${sayB(r.lg,q.say)}</div>`).join('')}</div></div>`:''}`;}
+function lHome(){apRoot({tab:'lang',lv:'home'});}
+/* --- Écrans --- */
+V.langues=()=>['🌍 Langues',`<div class="catgrid">${Object.entries(LANGS).map(([k,l])=>{const tot=LT[k].v.reduce((a,t)=>a+t.items.length,0),n=lWords(k),d=lDue(k).length;return apTile(l.f,l.n,`${n} mot${n>1?'s':''} su${n>1?'s':''} sur ${tot}${d?` · ${d} à réviser`:''}`,`apGo({tab:'lang',lg:'${k}',lv:'home'})`,n/tot*100);}).join('')}</div>`];
+V.lang=()=>{const lg=R.lg=R.lg||'en',L=LANGS[lg],D=LS(lg),lv=R.lv||'home';
+  if(lv==='quiz')return lQuizV();if(lv[1]===':')return lv[0]==='g'?lGramV(lg,lv.slice(2)):lThemeV(lg,lv[0],lv.slice(2));if(['v','p','g'].includes(lv))return lListV(lg,lv);if(lv==='irr')return lIrrV();
+  const r=lRun(),live=r&&!r.end&&r.lg===lg,due=lDue(lg).length,cnt=k=>LT[lg][k].reduce((a,t)=>a+t.items.length,0),kn=k=>LT[lg][k].reduce((a,t)=>a+lKnown(lg,t.items),0),gp=LT[lg].g.filter(g=>lGPass(lg,g[0])).length;
+  const bt=(ic,t,s,act)=>`<button class="btn" style="padding:14px 8px" onclick="${act}"><span style="font-size:22px">${ic}</span><br>${t}<div class="s">${s}</div></button>`;
+  return [`${L.f} ${L.n}`,`${live?`<button class="btn p" style="width:100%;padding:14px;background:var(--ok);border-color:var(--ok);margin-bottom:10px" onclick="apGo({lv:'quiz'})">▶ Reprendre : ${esc(r.t)}</button>`:''}
+  ${lg==='en'&&!D.tested?`<div class="card" style="border-color:var(--ac)"><div class="t">Commence par le test de niveau</div><div class="s">20 questions, environ 5 minutes. Tes séances partiront du bon niveau.</div><button class="btn p" style="width:100%;margin-top:10px" onclick="lStart('test')">Faire le test</button></div>`:''}
+  <button class="btn ${lg==='en'&&!D.tested?'':'p'}" style="width:100%;padding:16px;font-size:17px" onclick="lStart('day')">▶ Séance du jour<div style="font-size:13px;font-weight:500;opacity:.8">révisions, mots nouveaux, phrases et grammaire</div></button>
+  <div class="kpis" style="margin-top:10px"><div class="kpi"><div class="v">${lWords(lg)}</div><div class="l">mots sus</div></div><div class="kpi" onclick="lStart('rev')"><div class="v">${due}</div><div class="l">à réviser</div></div><div class="kpi"><div class="v">🔥 ${lStreak(lg)}</div><div class="l">jours de suite</div></div></div>
+  <div class="catgrid">${bt('📚','Vocabulaire',`${kn('v')}/${cnt('v')} mots vus`,"apGo({lv:'v'})")}${bt('💬','Phrases',`${kn('p')}/${cnt('p')} vues`,"apGo({lv:'p'})")}${bt('✏️','Grammaire',`${gp}/${LT[lg].g.length} leçons validées`,"apGo({lv:'g'})")}${lg==='en'?bt('🔀','Verbes irréguliers',`${IRR.length} verbes`,"apGo({lv:'irr'})"):bt('🔁','Révision',`${due} en attente`,"lStart('rev')")}</div>
+  <div class="card"><h3>Réglages</h3><label style="display:flex;gap:10px;align-items:center"><input type="checkbox" ${S.lang.type?'checked':''} onclick="S.lang.type=this.checked;save()"><span>Me faire écrire les mots déjà vus, en plus des choix multiples</span></label><label class="f">Mon niveau<select onchange="LS('${lg}').lvl=this.value;save();render()">${LVLS.filter(l=>LT[lg].v.some(t=>t.lv===l)||LG[lg].some(g=>g[1]===l)).map(l=>`<option ${D.lvl===l?'selected':''}>${l}</option>`).join('')}</select></label>${lg==='en'&&D.tested?`<button class="btn sm" style="margin-top:10px" onclick="lStart('test')">Refaire le test de niveau</button>`:''}</div>`];};
+function lListV(lg,k){const T={v:'Vocabulaire',p:'Phrases',g:'Grammaire'}[k],byL=l=>k==='g'?LG[lg].filter(g=>g[1]===l):LT[lg][k].filter(t=>t.lv===l);
+  return [`${LANGS[lg].f} ${T}`,LVLS.filter(l=>byL(l).length).map(l=>`<div class="sec">Niveau ${l}</div><div class="card"><div class="list">${byL(l).map(t=>{if(k==='g'){const b=LS(lg).g[t[0]];return `<div class="row" style="cursor:pointer" onclick="apGo({lv:'g:${t[0]}'})"><div class="grow t">${esc(t[2])}</div>${b!=null?`<span class="badge ${b>=7?'b-ok':'b-wa'}">${b}/8</span>`:'<span class="s">›</span>'}</div>`;}
+    const n=lKnown(lg,t.items);return `<div class="row" style="cursor:pointer" onclick="apGo({lv:'${k}:${t.id}'})"><span class="ico">${t.ic}</span><div class="grow t">${esc(t.t)}</div><span class="badge ${n===t.items.length?'b-ok':n?'b-ac':''}">${n}/${t.items.length}</span></div>`;}).join('')}</div></div>`).join('')];}
+function lThemeV(lg,k,id){const t=LT[lg][k].find(x=>x.id===id);return [`${LANGS[lg].f} ${t.t}`,`<button class="btn p" style="width:100%;padding:16px;font-size:17px" onclick="lStart('${k}','${id}')">Faire le quiz</button>
+  <div class="card"><h3>${k==='v'?'Les mots':'Les phrases'}</h3><div class="list">${t.items.map(x=>{const b=(lw(lg,x.key)||{}).b;return `<div class="row"><div class="grow" onclick="say('${lg}',this.dataset.t)" data-t="${esc(x.tg)}"><div class="t">${esc(x.tg)}</div><div class="s">${esc(x.fr)}</div></div>${b>=2?'<span style="color:var(--ok)">✓</span>':''}${sayB(lg,x.tg)}</div>`;}).join('')}</div></div>`];}
+function lGramV(lg,id){const g=LG[lg].find(x=>x[0]===id);return [`${LANGS[lg].f} Grammaire`,`<div class="big" style="margin:4px 2px">${esc(g[2])}</div><div class="card"><h3>La règle</h3>${g[3].map(x=>`<div style="margin-top:8px;display:flex;gap:8px"><span style="color:var(--ac)">•</span><span>${esc(x)}</span></div>`).join('')}</div>
+  <button class="btn p" style="width:100%;padding:16px;font-size:17px" onclick="lStart('g','${id}')">Faire le quiz (8 questions)</button>`];}
+function lIrrV(){return ['🇬🇧 Verbes irréguliers',`<button class="btn p" style="width:100%;padding:16px;font-size:17px" onclick="lStart('irr')">Faire le quiz (15 verbes)</button><div class="card"><div class="list">${IRR.map(v=>`<div class="row"><div class="grow"><div class="t">${v.slice(0,3).join(' · ')}</div><div class="s">${esc(v[3])}</div></div>${sayB('en',v.slice(0,3).join(', '))}</div>`).join('')}</div></div>`];}
 
 /* ================= Démarrage ================= */
 (async()=>{await load();migrateTrips();ensureSport();['appCats','apps','appInfos'].forEach(k=>delete S[k]);delete S.settings.appsSeeded;save();render();
