@@ -189,7 +189,7 @@ window.addEventListener('popstate',()=>{
   if(R.tab!=='home'){stopScan();R.tab='home';render();}
 });
 function loadPhotos(root){root.querySelectorAll('img[data-ph]').forEach(async im=>{if(!im.dataset.ph)return;const d=await getPhoto(im.dataset.ph);if(d)im.src=d;});}
-function render(){GQ={};if(S.projects.some(p=>p.type==='voyage'))migrateTrips();
+function render(){GQ={};if(S.subs&&!S.settings.loanMig)migrateLoans();if(S.subs&&!S.settings.loanMig2)migrateLoans2();if(S.subs&&!S.settings.loanMig3)migrateLoans3();if(S.subs&&!S.settings.loanMig4)migrateLoans4();if(S.projects.some(p=>p.type==='voyage'))migrateTrips();
   $('#nav').innerHTML=NAV.map(([k,i,l,a])=>`<button class="${k==='add'?'add':R.tab===k?'on':''}" onclick="${a}"><span class="i">${i}</span>${l}</button>`).join('');
   const [title,html]=V[R.tab]();$('#title').textContent=title;$('#view').innerHTML=html;
   $('#back').classList.toggle('hidden',R.tab==='home');
@@ -369,7 +369,7 @@ const monthly=s=>num(s.amount)*(FACT[s.period]||1);
 const subsMonthly=(st,ch=false)=>S.subs.filter(s=>s.status===st&&isCharge(s)===ch).reduce((a,s)=>a+monthly(s),0);
 const SUB_F=[{k:'name',l:'Nom',req:1,ph:'Netflix, Free mobile, MAIF…'},{k:'cat',l:'Catégorie',t:'select',o:SUB_CATS},{k:'amount',l:'Montant (€)',t:'number',req:1},{k:'period',l:'Fréquence',t:'select',o:[['mois','Par mois'],['4 semaines','Toutes les 4 semaines'],['an','Par an'],['trimestre','Par trimestre'],['semaine','Par semaine']]},
   {k:'nextDate',l:'Prochain prélèvement / renouvellement',t:'date'},{k:'trialEnd',l:"Fin de période d'essai (si essai)",t:'date'},{k:'engageEnd',l:"Fin d'engagement (si engagement)",t:'date'},
-  {k:'status',l:'Statut',t:'select',o:[['actif','✅ Actif'],['à évaluer','🤔 À évaluer (je teste / j\'hésite)'],['résilié','❌ Résilié']]},{k:'alertDays',l:'Me prévenir X jours avant (vide = réglage général)',t:'number'},{k:'link',l:'Lien espace client',ph:'https://…'},{k:'notes',l:'Notes (offre, conditions de résiliation, identifiant…)',t:'textarea'}];
+  {k:'status',l:'Statut',t:'select',o:[['actif','✅ Actif'],['à évaluer','🤔 À évaluer (je teste / j\'hésite)'],['résilié','❌ Résilié']]},{k:'alertDays',l:'Me prévenir X jours avant (vide = réglage général)',t:'number'},{k:'link',l:'Lien espace client',ph:'https://…'},{k:'notes',l:'Notes (offre, conditions de résiliation, identifiant…)',t:'textarea'},{k:'capital',l:'💶 Crédits : capital restant dû (€)',t:'number',ph:'sur ton relevé ou ton espace client'},{k:'limit',l:'💶 Crédit renouvelable : montant total autorisé (€)',t:'number',ph:'ex. 4 000'},{k:'avail',l:'💶 Crédit renouvelable : montant disponible (€)',t:'number',ph:'ex. 95,58'},{k:'capDate',l:'💶 … à la date du',t:'date'},{k:'rate',l:'💶 Taux annuel (%)',t:'number',ph:'ex. 8,4 (vide = inconnu)'},{k:'nLeft',l:'💶 Mensualités restantes d\'après ton relevé (à la même date)',t:'number'},{k:'ins',l:'💶 Assurance comprise dans la mensualité (€)',t:'number'},{k:'borrowed',l:'💶 Montant emprunté au départ (€, facultatif)',t:'number'}];
 function editSub(id,cat){edit('subs',id,cat&&CHARGE_CATS.includes(cat)?'prélèvement':'abonnement',SUB_F,{status:'actif',period:'mois',cat:cat||'Streaming vidéo'});}
 const grpTotal=g=>S.subs.filter(s=>groupOf(s)===g&&(g==='abos'?s.status==='actif':s.status!=='résilié')).reduce((a,s)=>a+monthly(s),0);
 const grpCount=g=>S.subs.filter(s=>groupOf(s)===g&&(g==='abos'?s.status==='actif':s.status!=='résilié')).length;
@@ -397,14 +397,53 @@ function projBal(){const el=$('#projRes');if(!el)return;const raw=$('#bal').valu
     <div class="s" style="margin-top:8px">Hors salaire et hors dépenses du quotidien (carte, courses). Les prélèvements d'aujourd'hui sont considérés comme déjà passés.</div>`;}
 function openGroup(g){R.subG=g;R.subF='actif';R.tab='subs';pushNav();render();window.scrollTo(0,0);}
 function groupV(g){const G=GROUPS[g],items=S.subs.filter(s=>groupOf(s)===g).sort((a,b)=>(a.status==='résilié')-(b.status==='résilié')||monthly(b)-monthly(a)),t=grpTotal(g);
-  return [G.icon+' '+G.name,`<div class="kpis"><div class="kpi"><div class="v">${eur(t)}</div><div class="l">par mois</div></div><div class="kpi"><div class="v">${eur(t*12)}</div><div class="l">par an</div></div><div class="kpi"><div class="v">${grpCount(g)}</div><div class="l">lignes</div></div></div>
+  const LL=items.filter(s=>s.status!=='résilié').map(loanInfo).filter(Boolean),rest=LL.reduce((a,x)=>a+x.C,0);
+  return [G.icon+' '+G.name,`${LL.length?`<div class="card"><div class="s">Reste à rembourser${LL.length<items.filter(s=>isLoan(s)&&s.status!=='résilié').length?' (crédits renseignés)':''}</div><div style="font-size:26px;font-weight:800">${eur(rest)}</div></div>`:''}<div class="kpis"><div class="kpi"><div class="v">${eur(t)}</div><div class="l">par mois</div></div><div class="kpi"><div class="v">${eur(t*12)}</div><div class="l">par an</div></div><div class="kpi"><div class="v">${grpCount(g)}</div><div class="l">lignes</div></div></div>
   <div class="card"><div class="list">${items.length?items.map(subRow).join(''):'<div class="empty">Rien ici. Ajoute avec le bouton +</div>'}</div></div>
   <div class="s" style="margin:4px 2px">${G.hint?'Contient : '+G.hint+'. ':''}Pour déplacer une ligne, change sa catégorie (${G.cats.join(', ')}).</div>
   <button class="fab" onclick="editSub(null,'${G.cats[0]}')">+</button>`];}
+
+/* --- crédits : reste à rembourser --- */
+const isLoan=s=>s&&['Prêt immobilier','Prêt / crédit'].includes(s.cat);
+const loanCap=s=>num(s.capital)?num(s.capital):num(s.limit)?Math.max(0,num(s.limit)-num(s.avail)):0;
+function loanInfo(s,rateOv){if(!isLoan(s)||!loanCap(s)||!num(s.amount))return null;const M=num(s.amount)*(FACT[s.period]||1),r=(rateOv!=null?rateOv:num(s.rate))/100/12,cd=s.capDate||TODAY();
+  const pd=s.nextDate?parse(s.nextDate).getDate():parse(cd).getDate();let C=loanCap(s),k=0;
+  const due=(y,m)=>iso(new Date(y,m,Math.min(pd,new Date(y,m+1,0).getDate())));
+  let y=parse(cd).getFullYear(),m=parse(cd).getMonth();let d=due(y,m);if(d<=cd){m++;}
+  while(true){d=due(y,m);if(d>TODAY())break;if(C<=0)break;C=C*(1+r)-(M-num(s.ins));k++;m++;}
+  C=Math.max(0,C);let n=0,c=C,int=0,last=null;while(c>0.005&&n<720){const i=c*r;int+=i;c=c+i-(M-num(s.ins));n++;last=due(y,m+n-1);}let off=false;
+  if(num(s.nLeft)){n=Math.max(0,num(s.nLeft)-k);last=n?due(y,m+n-1):null;int=Math.max(0,n*M-C);off=true;}else int+=n*num(s.ins);
+  const paid=num(s.borrowed)?Math.max(0,num(s.borrowed)-C):null;
+  return {C,n,int,total:C+int,end:last,next:due(y,m),M,k,paid,off,est:rateOv==null&&!num(s.rate)&&!off};}
+function loanV(id){const s=S.subs.find(x=>x.id===id),L=loanInfo(s);if(!L){editSub(id);return;}
+  const L20=L.est&&num(s.limit)?loanInfo(s,20):null,rv=num(s.limit)>0;
+  const pc=num(s.borrowed)?Math.min(100,Math.round(L.paid/num(s.borrowed)*100)):null;
+  openModal(`<h2>${esc(s.name)}</h2><div class="s">${eur(L.M)} par mois · ${s.rate?('taux '+String(s.rate).replace('.',',')+' %'):'taux inconnu'}</div>
+  <div style="margin:14px 0 4px;padding:14px;border-radius:14px;background:var(--card2)"><div class="s">Reste à rembourser aujourd'hui (capital)${rv?` : ${eur(s.limit)} autorisés − ${eur(s.avail)} disponibles`:''}</div><div style="font-size:30px;font-weight:800">${eur(L.C)}</div>
+  ${pc!=null?`<div class="bar" style="margin-top:8px"><i style="width:${pc}%;background:var(--ok)"></i></div><div class="s" style="margin-top:4px">${pc} % remboursé sur ${eur(s.borrowed)}</div>`:''}</div>
+  <div class="kpis" style="margin-top:10px"><div class="kpi"><div class="v">${L.n}</div><div class="l">mensualités restantes</div></div><div class="kpi"><div class="v" style="text-transform:capitalize">${L.end?fd(L.end,{month:'short',year:'numeric'}):'—'}</div><div class="l">dernière échéance</div></div><div class="kpi"><div class="v">${L.est?'—':eur(L.int)}</div><div class="l">${num(s.ins)||L.off?'intérêts + assurance restants':'intérêts restants'}</div></div></div>
+  <div class="card" style="margin-top:10px"><div style="display:flex"><span class="grow">Total qu'il te reste à payer</span><b>${eur(L.est?L.C:L.total)}</b></div><div class="s" style="margin-top:4px">Prochaine échéance : ${fd(L.next,{weekday:'long',day:'numeric',month:'long'})}</div></div>
+  ${L.est&&!L20?`<div class="card" style="border-color:var(--wa)"><div class="t">⚠️ Taux inconnu</div><div class="s" style="margin-top:4px">Sans le taux, la date de fin est trop tôt (${fd(L.end,{month:'long',year:'numeric'})} si c'était sans intérêts). Ajoute le taux ou le nombre de mensualités restantes : ils sont sur ton tableau d'amortissement.</div></div>`:''}${L.off?`<div class="s" style="margin-bottom:6px">📄 Nombre de mensualités d'après le relevé de l'organisme.</div>`:''}${L20?`<div class="card" style="border-color:var(--wa)"><div class="t">⚠️ Taux inconnu</div><div class="s" style="margin-top:4px">Sans intérêts, c'est fini au plus tôt en ${fd(L.end,{month:'long',year:'numeric'})}. Avec un taux de 20 % (fréquent sur un crédit renouvelable), ce serait plutôt ${fd(L20.end,{month:'long',year:'numeric'})}, avec environ ${eur(L20.int)} d'intérêts. Ajoute le taux (TAEG, sur ton relevé ${rv?'de crédit':''}) pour une date juste.</div></div>`:''}
+  <div class="s">Calculé à partir ${rv?'du montant utilisé de '+eur(loanCap(s)):'du capital de '+eur(s.capital)} au ${fd(s.capDate||TODAY(),{day:'numeric',month:'long',year:'numeric'})}${L.k?`, moins ${L.k} échéance${L.k>1?'s':''} passée${L.k>1?'s':''} depuis`:''}.${L.est?' Sans le taux, les intérêts ne sont pas comptés : ajoute-le pour une estimation juste.':' Estimation : ta banque fait foi. Mets à jour le capital de temps en temps (il est écrit sur ton relevé).'}</div>
+  <div class="actions"><button class="btn" onclick="closeModal()">Fermer</button><button class="btn p" onclick="closeModal();editSub('${s.id}')">Modifier</button></div>`);}
+function migrateLoans4(){if(S.settings.loanMig4)return;const x=S.subs.find(x=>isLoan(x)&&x.status!=='résilié'&&Math.abs(num(x.amount)-106.25)<0.01);
+  if(x)Object.assign(x,{capital:1953.23,capDate:'2026-11-24',rate:21.01,ins:0,nLeft:23,limit:2500,avail:'',nextDate:'2027-01-05'});S.settings.loanMig4=1;save();}
+function migrateLoans3(){if(S.settings.loanMig3)return;const L=S.subs.filter(x=>isLoan(x)&&x.status!=='résilié'),f=a=>L.find(x=>Math.abs(num(x.amount)-a)<0.01);
+  let x=f(119)||f(120);if(x)Object.assign(x,{amount:119,capital:3979.89,capDate:'2026-12-22',rate:14.64,ins:26.94,nLeft:57,limit:4000,avail:95.58,nextDate:'2027-01-02'});
+  x=f(105);if(x)Object.assign(x,{capital:760.06,capDate:'2026-11-24',rate:18.5,ins:5.10,nLeft:8,limit:1500,avail:'',nextDate:'2027-01-05'});
+  x=f(847.15);if(x)Object.assign(x,{capital:148779.51,capDate:'2026-12-28',nextDate:'2027-01-05'});
+  S.settings.loanMig3=1;save();}
+function migrateLoans2(){if(S.settings.loanMig2)return;const L=S.subs.filter(x=>isLoan(x)&&x.status!=='résilié'),f=a=>L.find(x=>Math.abs(num(x.amount)-a)<0.01),D='2026-12-28';
+  let x=f(105);if(x)Object.assign(x,{limit:1500,avail:918.24,capDate:D,nextDate:'2027-01-05',borrowed:''});
+  x=f(106.25);if(x)Object.assign(x,{limit:2500,avail:291.98,capDate:D,nextDate:'2027-01-05'});
+  x=f(119)||f(120);if(x)Object.assign(x,{amount:119,limit:4000,avail:95.58,capDate:D,nextDate:'2027-01-02'});
+  x=f(455.93);if(x)Object.assign(x,{capital:14625.11,capDate:D,rate:8.41,nextDate:'2027-01-10'});
+  S.settings.loanMig2=1;save();}
+function migrateLoans(){if(S.settings.loanMig)return;S.subs.forEach(x=>{if(isLoan(x)&&Math.abs(num(x.amount)-455.93)<0.01&&!num(x.capital)){x.capital=14975.76;x.capDate='2026-11-10';x.rate=8.41;}});S.settings.loanMig=1;save();}
 function subRow(s){const nx=nextOcc(s.nextDate,s.period),b=[];
   if(s.trialEnd&&diff(s.trialEnd)>=0)b.push(`<span class="badge b-ko">essai → ${fd(s.trialEnd,{day:'numeric',month:'short'})}</span>`);
   if(s.status==='à évaluer')b.push('<span class="badge b-wa">à évaluer</span>');
-  return `<div class="row"><div class="grow" onclick="editSub('${s.id}')"><div class="t ell">${esc(s.name)} ${b.join(' ')}</div><div class="s ell">${esc(s.cat||'')}${nx?' · renouv. '+rel(diff(nx)):''}${s.period!=='mois'?' · '+eur(monthly(s))+'/mois':''}</div></div><div style="text-align:right"><div class="t">${eur(s.amount)}</div><div class="s">/${s.period}</div></div>${s.link?`<button class="ib" title="Espace client" onclick="openUrl('${esc(safeUrl(s.link))}')">↗</button>`:''}<button class="ib" title="Chercher moins cher" onclick="dealSearch('${s.id}')">🔎</button></div>`;}
+  const L=loanInfo(s);return `<div class="row"><div class="grow" onclick="${isLoan(s)?`loanV('${s.id}')`:`editSub('${s.id}')`}"><div class="t ell">${esc(s.name)} ${b.join(' ')}</div>${L?`<div class="s ell" style="color:var(--tx)">reste ${eur(L.C)} · ${L.est?'fin à calculer : ajoute le taux':'fin '+fd(L.end||TODAY(),{month:'short',year:'numeric'})}</div>`:isLoan(s)&&s.status!=='résilié'?'<div class="s ell" style="color:var(--wa)">touche pour ajouter le capital restant</div>':''}<div class="s ell">${esc(s.cat||'')}${nx?' · renouv. '+rel(diff(nx)):''}${s.period!=='mois'?' · '+eur(monthly(s))+'/mois':''}</div></div><div style="text-align:right"><div class="t">${eur(s.amount)}</div><div class="s">/${s.period}</div></div>${s.link?`<button class="ib" title="Espace client" onclick="openUrl('${esc(safeUrl(s.link))}')">↗</button>`:''}<button class="ib" title="Chercher moins cher" onclick="dealSearch('${s.id}')">🔎</button></div>`;}
 V.subs=()=>{if(R.subG&&R.subG!=='abos')return groupV(R.subG);const act=subsMonthly('actif'),ev=subsMonthly('à évaluer'),ch=S.subs.filter(s=>isCharge(s)&&s.status!=='résilié').reduce((a,s)=>a+monthly(s),0);
   const cnt=st=>S.subs.filter(s=>!isCharge(s)&&(st==='tous'||s.status===st)).length;
   const cats={};S.subs.filter(s=>s.status==='actif'&&!isCharge(s)).forEach(s=>{const c=s.cat||'Autre';cats[c]=(cats[c]||0)+monthly(s)});
@@ -1209,7 +1248,7 @@ V.settings=()=>['Réglages',`
   <div class="card"><h3>Rappels dans Google Agenda</h3><div class="s">L'appli te montre tes alertes à chaque ouverture, mais ne peut pas sonner quand elle est fermée. Pour de vraies notifications : exporte un fichier .ics (renouvellements, fins d'essai, anniversaires, rendez-vous, étapes datées), puis importe-le dans Google Agenda depuis un PC (calendar.google.com → ⚙️ Paramètres → Importer et exporter). Idéalement dans un agenda dédié « Ma Life ».</div><button class="btn" style="margin-top:10px" onclick="exportICS()">📅 Exporter les rappels (.ics)</button></div>
   <div class="card"><h3>Stockage</h3><div class="s" id="stInfo">…</div></div>
   <div class="card"><h3>Zone sensible</h3><button class="btn d" data-l="Tout effacer" onclick="confirmBtn(this,resetAll)">Tout effacer</button></div>
-  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.26 · fonctionne hors ligne</div>`];
+  <div class="s" style="text-align:center;margin:10px 0">Ma Life v1.30 · fonctionne hors ligne</div>`];
 function gSaveId(){const v=$('#gcid').value.trim();if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){toast('Identifiant invalide : il finit par .apps.googleusercontent.com');return;}S.settings.gClientId=v;S.settings.gConnected=false;GTOK=null;GCLIENT=null;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast(v?'Identifiant enregistré ✓':'Synchro désactivée');}
 async function gConnect(){try{await gToken(!gOk());await gSync();}catch(e){toast(e.message==='popup_closed'?'Connexion annulée':'Connexion impossible : '+e.message);}}
 function gDisconnect(){try{if(GTOK&&window.google)google.accounts.oauth2.revoke(GTOK.token,()=>{});}catch(e){}GTOK=null;S.settings.gConnected=false;delete S.gcache;try{localStorage.removeItem('malife_gtok')}catch(e){}save();render();toast('Google Agenda déconnecté');}
